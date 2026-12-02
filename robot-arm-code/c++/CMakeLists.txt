@@ -60,11 +60,25 @@ target_link_libraries(test_base_3planar_roll PRIVATE kinematics)
 target_compile_options(test_base_3planar_roll PRIVATE -g -fsanitize=address,undefined)
 target_link_options(test_base_3planar_roll PRIVATE -fsanitize=address,undefined)
 
+add_executable(test_lu tests/test_lu.cpp)
+target_link_libraries(test_lu PRIVATE linalg)
+target_link_libraries(test_lu PRIVATE linalg_io)
+target_compile_options(test_lu PRIVATE -g -fsanitize=address,undefined)
+target_link_options(test_lu PRIVATE -fsanitize=address,undefined)
+
+add_executable(test_cholesky tests/test_cholesky.cpp)
+target_link_libraries(test_cholesky PRIVATE linalg)
+target_compile_options(test_cholesky PRIVATE -g -fsanitize=address,undefined)
+target_link_options(test_cholesky PRIVATE -fsanitize=address,undefined)
+
 add_executable(benchmark_planar bench/benchmark_planar.cpp)
 target_link_libraries(benchmark_planar PRIVATE kinematics)
 
 add_executable(benchmark_norm1 bench/benchmark_norm1.cpp)
 target_link_libraries(benchmark_norm1 PRIVATE linalg)
+
+add_executable(benchmark_swap_rows bench/benchmark_swap_rows.cpp)
+target_link_libraries(benchmark_swap_rows PRIVATE linalg)
 
 enable_testing()
 add_test(NAME test_matrix COMMAND test_matrix)
@@ -73,3 +87,5 @@ add_test(NAME test_arm COMMAND test_arm)
 add_test(NAME test_forward_consistency COMMAND test_forward_consistency)
 add_test(NAME test_base_3planar COMMAND test_base_3planar)
 add_test(NAME test_base_3planar_roll COMMAND test_base_3planar_roll)
+add_test(NAME test_lu COMMAND test_lu)
+add_test(NAME test_cholesky COMMAND test_cholesky)

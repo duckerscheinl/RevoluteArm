@@ -3,6 +3,7 @@
 #include <array>
 #include <cassert>
 #include <cstddef>
+#include <functional>
 
 namespace linalg {
 
@@ -137,6 +138,38 @@ constexpr T dot(const Vector<T, length>& u, const Vector<T, length>& v)
     return res;
 }
 
+template<typename T, std::size_t n_rows, std::size_t n_cols>
+constexpr void swap_rows(Matrix<T,n_rows,n_cols>& M, std::size_t r1, std::size_t r2){
+    assert(r1 < n_rows && r2 < n_rows);
+    if (r1 == r2) return;
+    for(std::size_t col = 0; col < n_cols; col++)
+        std::swap(M[r1,col],M[r2,col]);
+}
+/*
+Slightly faster for small sizes, but relies on underlying layout can be used if performance critical!
+template<typename T, std::size_t n_rows, std::size_t n_cols>
+constexpr void swap_rows(Matrix<T,n_rows,n_cols>& M, std::size_t r1, std::size_t r2){
+    assert(r1 < n_rows && r2 < n_rows);
+    std::swap_ranges(M.begin()+r1*n_cols, M.begin()+(r1+1)*n_cols, M.begin()+r2*n_cols);
+}*/
+
+template<typename T, std::size_t n_rows, std::size_t n_cols, typename Proj = std::identity>
+constexpr std::size_t argmax_column(const Matrix<T,n_rows,n_cols>& M, std::size_t col, std::size_t first_row = 0, Proj proj = {}){
+    assert (col < n_cols);
+    T max = proj(M[first_row,col]);
+    std::size_t ind = first_row;
+    for(std::size_t i = first_row+1; i < n_rows; i++){
+        T val = proj(M[i,col]);
+        if (val > max) {
+            ind = i;
+            max = val; 
+        }
+    }
+    return ind;
+}
+
+// Norms: ----------------------------------------------------------------------------
+
 template<typename T, std::size_t length>
 constexpr T norm2(const Vector<T, length>& vec){
     T norm = 0;
@@ -175,7 +208,7 @@ constexpr T norm_1(const Matrix<T,n_rows,n_cols>& M){
 }
 
 
-// Special Matrices
+// Special Matrices --------------------------------------------------------------------
 
 template<typename T, std::size_t size>
 constexpr Matrix<T, size, size> identity(){

@@ -130,6 +130,43 @@ void test_float_product()
     assert(equal(a * b, expected));
 }
 
+void test_swap_rows()
+{
+    Matrix<int, 2, 3> orig{{{{1,2,3}, {4,5,6}}}};
+    Matrix<int, 2, 3> swapped{{{{4,5,6},{1,2,3}}}};
+    Matrix<int, 2, 3> a{{{{1,2,3}, {4,5,6}}}};
+    // test swap row with itself -> no swap.
+    swap_rows(a,0,0);
+    assert(equal(a,orig));
+    // test swap works.
+    swap_rows(a,0,1);
+    assert(equal(a,swapped));
+    // test double swap -> no swap.
+    swap_rows(a,0,1);
+    assert(equal(a,orig));
+}
+
+void test_argmax_column()
+{
+    // standard tests vector.
+    Vector<int, 3> v{{{{1}, {0}, {-2}}}};
+    std::size_t ind = argmax_column(v, 0);
+    assert(ind == 0);
+    ind = argmax_column(v,0,1);
+    assert(ind == 1);
+    ind = argmax_column(v,0,0,[](int a){return std::abs(a);});
+    assert(ind == 2);
+    // standard tests matrix.
+    Matrix<int, 3, 2> M{{{{9, 9}, {0, 1}, {5, -8}}}};
+    assert(argmax_column(M, 1) == 0);
+    assert(argmax_column(M, 1, 1, [](int a){ return std::abs(a); }) == 2);
+    Vector<int, 3> t{{{{3}, {3}, {1}}}};
+    // smallest possbile index is returned.
+    assert(argmax_column(t, 0) == 0);
+    // last index is returned.
+    assert(argmax_column(v, 0, 2) == 2);                                        
+}
+
 int main()
 {
     test_default_is_zero();
@@ -143,6 +180,8 @@ int main()
     test_matrix_vector();
     test_vector_indexing();
     test_float_product();
+    test_swap_rows();
+    test_argmax_column();
     std::cout << "All matrix tests passed\n";
     return 0;
 }

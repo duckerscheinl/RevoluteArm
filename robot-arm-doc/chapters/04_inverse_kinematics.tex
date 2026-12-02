@@ -465,3 +465,761 @@ With $\theta = 0$ and $\vect{l} = (1, 0, 0)\T$:
 \[
   \chi = \arctan\left(\frac{-\sin\varphi_0}{\cos\varphi_0}\right) = -\varphi_0 .
 \]
+
+% Numerical inverse kinematics: Jacobians and the least-squares step.
+% Requires amsmath, amssymb; matrices are underlined, vectors carry arrows.
+
+\section{Numerical inverse kinematics}
+\label{}
+
+The analytic solvers only cover specific arm geometries. For a general revolute arm we
+instead approach the target iteratively: starting from the current joint angles, we
+linearise the forward kinematics, compute a small joint step $\mathrm{d}\vec{\varphi}$ that
+moves the tool closer to the target, apply it and repeat. This section derives the Jacobian
+matrices needed for the linearisation and two ways of computing the step.
+
+\subsection{Small-angle approximation}
+\label{}
+
+Rotating a vector $\vec{r}$ by a small angle $\mathrm{d}\varphi$ about an axis through the
+origin with unit direction $\vec{z}$, $\lVert \vec{z} \rVert_2 = 1$, changes it to first
+order by
+\begin{equation}
+    \vec{r}_{\mathrm{n}} = \vec{r} + \mathrm{d}\varphi \, \vec{z} \times \vec{r}
+    + \mathcal{O}(\mathrm{d}\varphi^2),
+    \label{}
+\end{equation}
+where $\vec{r}_{\mathrm{n}}$ denotes the rotated vector. The exact rotation is given by
+Rodrigues' formula,
+\begin{equation}
+    \vec{r}_{\mathrm{n}} = \vec{r} \cos\mathrm{d}\varphi
+    + (\vec{z} \times \vec{r}) \sin\mathrm{d}\varphi
+    + \vec{z}\,(\vec{z} \cdot \vec{r})\,(1 - \cos\mathrm{d}\varphi),
+    \label{}
+\end{equation}
+whose derivative at $\mathrm{d}\varphi = 0$ is exactly $\vec{z} \times \vec{r}$, so the
+first-order term above is exact and only terms of second or higher order are neglected.
+
+\paragraph{Direction vectors.}
+Let $\vec{z}_i$ be the unit direction of the rotation axis of joint $i$ and
+$\mathrm{d}\varphi_i$ its small angle change. We apply the rotations one joint after the
+other, from the outermost joint inward. A rotation of joint $i$ moves only the parts of the
+arm beyond it, so the axes of all inner joints are still at their original positions when
+their turn comes. For a direction vector $\vec{x}$ attached to the tool, e.g.\ one of the
+axes of the tool frame, this gives
+\begin{align}
+    \vec{x}' &= \vec{x} + \mathrm{d}\varphi_i \, \vec{z}_i \times \vec{x}, \\
+    \vec{x}'' &= \vec{x}' + \mathrm{d}\varphi_{i-1} \, \vec{z}_{i-1} \times \vec{x}'
+    = \vec{x} + \mathrm{d}\varphi_i \, \vec{z}_i \times \vec{x}
+    + \mathrm{d}\varphi_{i-1} \, \vec{z}_{i-1} \times \vec{x}
+    + \mathcal{O}(\mathrm{d}\varphi^2).
+\end{align}
+Neglecting all terms of second or higher order in $\mathrm{d}\varphi$, we find
+\begin{equation}
+    \boxed{\vec{x}_{\mathrm{n}} = \vec{x}_{\mathrm{c}}
+    + \sum_i \mathrm{d}\varphi_i \, \vec{z}_i \times \vec{x}_{\mathrm{c}}}
+    \label{}
+\end{equation}
+where $\vec{x}_{\mathrm{c}}$ is the current direction vector and $\vec{x}_{\mathrm{n}}$ the
+next one.
+
+\paragraph{Position vectors.}
+For a position vector $\vec{r}$, e.g.\ the tool point, the rotation of joint $i$ acts on its
+offset from a point $\vec{p}_i$ on the rotation axis:
+\begin{align}
+    \vec{r}\,' &= \vec{r} + \mathrm{d}\varphi_i \, \vec{z}_i \times (\vec{r} - \vec{p}_i), \\
+    \vec{r}\,'' &= \vec{r}\,' + \mathrm{d}\varphi_{i-1} \, \vec{z}_{i-1}
+    \times (\vec{r}\,' - \vec{p}_{i-1})
+    = \vec{r} + \mathrm{d}\varphi_i \, \vec{z}_i \times (\vec{r} - \vec{p}_i)
+    + \mathrm{d}\varphi_{i-1} \, \vec{z}_{i-1} \times (\vec{r} - \vec{p}_{i-1})
+    + \mathcal{O}(\mathrm{d}\varphi^2),
+\end{align}
+and in the end
+\begin{equation}
+    \boxed{\vec{r}_{\mathrm{n}} = \vec{r}_{\mathrm{c}}
+    + \sum_i \mathrm{d}\varphi_i \, \vec{z}_i \times (\vec{r}_{\mathrm{c}} - \vec{p}_i)}
+    \label{}
+\end{equation}
+with $\vec{r}_{\mathrm{c}}$ the current and $\vec{r}_{\mathrm{n}}$ the next position. Note
+that the lever arm $\vec{r}_{\mathrm{c}} - \vec{p}_i$ always reaches from joint $i$ to the
+tool point, not to the next joint.
+
+\subsection{Jacobian matrices}
+\label{}
+
+Both small-angle results can be written as matrix--vector products,
+\begin{align}
+    \vec{x}_{\mathrm{n}} &= \vec{x}_{\mathrm{c}}
+    + \sum_i \vec{z}_i \times \vec{x}_{\mathrm{c}} \, \mathrm{d}\varphi_i
+    = \vec{x}_{\mathrm{c}} + \underline{J}_x \, \mathrm{d}\vec{\varphi}, \\
+    \vec{r}_{\mathrm{n}} &= \vec{r}_{\mathrm{c}}
+    + \sum_i \vec{z}_i \times (\vec{r}_{\mathrm{c}} - \vec{p}_i) \, \mathrm{d}\varphi_i
+    = \vec{r}_{\mathrm{c}} + \underline{J}_r \, \mathrm{d}\vec{\varphi},
+\end{align}
+with the entries
+\begin{equation}
+    (\underline{J}_x)_{ji} = (\vec{z}_i \times \vec{x}_{\mathrm{c}})_j,
+    \qquad
+    (\underline{J}_r)_{ji} = \bigl(\vec{z}_i \times (\vec{r}_{\mathrm{c}} - \vec{p}_i)\bigr)_j,
+    \label{}
+\end{equation}
+where the row index $j \in \{1, 2, 3\}$ runs over the vector components and the column
+index $i$ over the joints. Since only terms of second or higher order in
+$\mathrm{d}\varphi$ were neglected, comparison with the first-order Taylor expansion
+identifies $\underline{J}_x$ and $\underline{J}_r$ as the Jacobian matrices of
+$\vec{x}$ and $\vec{r}$ with respect to $\vec{\varphi}$. Both depend on the current joint
+angles through $\vec{z}_i$, $\vec{p}_i$, $\vec{x}_{\mathrm{c}}$ and $\vec{r}_{\mathrm{c}}$,
+which are all read off from a single pass through the forward kinematics.
+
+\subsection{The composite system}
+\label{}
+
+The tool pose is described by the tool point $\vec{r}$ and the three axes
+$\vec{x}^{(1)}, \vec{x}^{(2)}, \vec{x}^{(3)}$ of the tool frame. We stack them into
+\begin{equation}
+    \vec{x}^{(\mathrm{comp})} =
+    \begin{pmatrix}
+        \vec{x}^{(1)} \\ \vec{x}^{(2)} \\ \vec{x}^{(3)} \\ \vec{r}
+    \end{pmatrix},
+    \qquad
+    \underline{J}^{(\mathrm{comp})} =
+    \begin{pmatrix}
+        \underline{J}_x\bigl(\vec{x}^{(1)}\bigr) \\
+        \underline{J}_x\bigl(\vec{x}^{(2)}\bigr) \\
+        \underline{J}_x\bigl(\vec{x}^{(3)}\bigr) \\
+        \underline{J}_r
+    \end{pmatrix},
+    \label{}
+\end{equation}
+so that $\vec{x}^{(\mathrm{comp})}_{\mathrm{n}} = \vec{x}^{(\mathrm{comp})}_{\mathrm{c}}
++ \underline{J}^{(\mathrm{comp})} \mathrm{d}\vec{\varphi}$. For a target
+$\vec{x}^{(\mathrm{comp})}_{\mathrm{t}}$ the step therefore has to satisfy
+\begin{equation}
+    \mathrm{d}\vec{x}^{(\mathrm{comp})} \coloneqq
+    \vec{x}^{(\mathrm{comp})}_{\mathrm{t}} - \vec{x}^{(\mathrm{comp})}_{\mathrm{c}}
+    = \underline{J}^{(\mathrm{comp})} \mathrm{d}\vec{\varphi}.
+    \label{}
+\end{equation}
+For a 6R arm, $\underline{J}^{(\mathrm{comp})} \in \mathbb{R}^{12 \times 6}$,
+$\vec{x}^{(\mathrm{comp})} \in \mathbb{R}^{12}$ and
+$\mathrm{d}\vec{\varphi} \in \mathbb{R}^{6}$. In terms of its dimensions the system is
+overdetermined, but its rank is at most six: each axis block has rank at most two, since a
+unit vector can only change perpendicular to itself, and the nine axis rows together
+describe only the three rotational degrees of freedom of the tool frame. A 6R arm can reach
+any position and orientation within its workspace, so away from singularities the system
+has exactly six independent equations.
+
+Only the axes that are actually prescribed need to be included. For a rotationally
+symmetric tool such as a pen, the approach axis alone suffices, and the roll about it is
+left free.
+
+\paragraph{Weighting.}
+The stacked vector mixes lengths (the position rows) with dimensionless direction
+components (the axis rows). To make both count comparably, we multiply the axis rows of
+$\underline{J}^{(\mathrm{comp})}$ and $\mathrm{d}\vec{x}^{(\mathrm{comp})}$ by a
+characteristic length $L$, e.g.\ the size of the tool or the reach of the arm: a rotation by
+a small angle $\theta$ moves a point at distance $L$ from the rotation axis by about
+$L\theta$, so the weighted axis rows measure orientation deviations as displacements.
+
+\subsection{Computing the step}
+\label{}
+
+\subsubsection{Singular value decomposition}
+\label{}
+
+Let
+\begin{equation}
+    \underline{J}^{(\mathrm{comp})} = \underline{U}\,\underline{S}\,\underline{V}^{T}
+    \label{}
+\end{equation}
+be the thin singular value decomposition (SVD), with
+$\underline{U} \in \mathbb{R}^{12 \times 6}$ having orthonormal columns,
+$\underline{S} \in \mathbb{R}^{6 \times 6}$ diagonal with the singular values $\sigma_k$, and
+$\underline{V} \in \mathbb{R}^{6 \times 6}$ orthogonal. Although the Jacobian has twelve
+rows, it has only six singular values. Away from singularities all of them are nonzero, and
+since $\underline{U}^{T} \underline{U} = \underline{1}$ and
+$\underline{V}^{T} \underline{V} = \underline{V}\,\underline{V}^{T} = \underline{1}$,
+\begin{equation}
+    \boxed{\mathrm{d}\vec{\varphi} = \underline{V}\,\underline{S}^{-1}\,\underline{U}^{T}
+    \,\mathrm{d}\vec{x}^{(\mathrm{comp})}}
+    \label{}
+\end{equation}
+is the least-squares solution; no further linear system has to be solved. Multiplying by
+$\underline{U}^{T}$ discards the part of $\mathrm{d}\vec{x}^{(\mathrm{comp})}$ outside the
+range of the Jacobian, i.e.\ the part that no joint step can produce to first order.
+
+Near a singularity the smallest singular values approach zero, and their contributions
+$1/\sigma_k$ grow without bound. Keeping only the $k$ singular values above a threshold gives
+the reduced factors $\underline{U}^{(\mathrm{red})}$, $\underline{S}^{(\mathrm{red})}$ and
+$\underline{V}^{(\mathrm{red})}$, and the system
+\begin{equation}
+    \bigl(\underline{S}^{(\mathrm{red})}\bigr)^{-1}
+    \underline{U}^{(\mathrm{red})T}\,\mathrm{d}\vec{x}^{(\mathrm{comp})}
+    = \underline{V}^{(\mathrm{red})T}\,\mathrm{d}\vec{\varphi}
+    \label{}
+\end{equation}
+now has only $k < 6$ equations, so its solution is no longer unique. Since
+$\underline{V}^{(\mathrm{red})}$ has orthonormal columns,
+$\underline{V}^{(\mathrm{red})T} \underline{V}^{(\mathrm{red})} = \underline{1}$, while
+$\underline{V}^{(\mathrm{red})} \underline{V}^{(\mathrm{red})T}$ is only a projection.
+Multiplying by $\underline{V}^{(\mathrm{red})}$ from the left is therefore not an equivalence
+transformation; instead, we pick one particular solution. With the ansatz
+$\mathrm{d}\vec{\varphi} = \underline{V}^{(\mathrm{red})} \vec{y}$, $\vec{y} \in \mathbb{R}^k$,
+the system reduces to
+$\vec{y} = \bigl(\underline{S}^{(\mathrm{red})}\bigr)^{-1}
+\underline{U}^{(\mathrm{red})T}\,\mathrm{d}\vec{x}^{(\mathrm{comp})}$, which gives the solution
+\begin{equation}
+    \mathrm{d}\vec{\varphi}_0 = \underline{V}^{(\mathrm{red})}
+    \bigl(\underline{S}^{(\mathrm{red})}\bigr)^{-1}
+    \underline{U}^{(\mathrm{red})T}\,\mathrm{d}\vec{x}^{(\mathrm{comp})}.
+    \label{}
+\end{equation}
+Every other solution differs from it by a vector $\vec{n}$ with
+$\underline{V}^{(\mathrm{red})T} \vec{n} = 0$. Such an $\vec{n}$ is orthogonal to all columns of
+$\underline{V}^{(\mathrm{red})}$ and hence to $\mathrm{d}\vec{\varphi}_0$, so
+\begin{equation}
+    \lVert \mathrm{d}\vec{\varphi}_0 + \vec{n} \rVert_2^2
+    = \lVert \mathrm{d}\vec{\varphi}_0 \rVert_2^2 + \lVert \vec{n} \rVert_2^2
+    \geq \lVert \mathrm{d}\vec{\varphi}_0 \rVert_2^2 .
+    \label{}
+\end{equation}
+Thus $\mathrm{d}\vec{\varphi}_0$ is the solution with the smallest norm, and the step has no
+component along the discarded, near-singular directions. A hard threshold, however, makes the step jump whenever a
+singular value crosses it, which the damped least-squares method below avoids.
+
+\subsubsection{Damped least squares}
+\label{}
+
+Instead of assuming that the target can be reached exactly, we minimise the distance
+between the predicted next pose and the target, where ``pose'' refers to the stacked
+vector, plus a penalty on large steps:
+\begin{equation}
+    \min_{\mathrm{d}\vec{\varphi}} \;
+    \bigl\lVert \vec{x}^{(\mathrm{comp})}_{\mathrm{t}} - \vec{x}^{(\mathrm{comp})}_{\mathrm{n}}
+    \bigr\rVert_2^2 + \lambda^2 \lVert \mathrm{d}\vec{\varphi} \rVert_2^2,
+    \label{}
+\end{equation}
+with the damping $\lambda > 0$. Inserting
+$\vec{x}^{(\mathrm{comp})}_{\mathrm{n}} = \vec{x}^{(\mathrm{comp})}_{\mathrm{c}}
++ \underline{J}\,\mathrm{d}\vec{\varphi}$, where we write $\underline{J}$ for
+$\underline{J}^{(\mathrm{comp})}$ and $\mathrm{d}\vec{x}$ for
+$\mathrm{d}\vec{x}^{(\mathrm{comp})}$ from here on, and setting the gradient to zero,
+\begin{equation}
+    \frac{\partial}{\partial(\mathrm{d}\vec{\varphi})}
+    \Bigl[\bigl\lVert \mathrm{d}\vec{x} - \underline{J}\,\mathrm{d}\vec{\varphi}
+    \bigr\rVert_2^2 + \lambda^2 \lVert \mathrm{d}\vec{\varphi} \rVert_2^2\Bigr]
+    \overset{!}{=} 0,
+    \label{}
+\end{equation}
+yields the normal equations
+\begin{equation}
+    \bigl(\underline{J}^{T}\underline{J} + \lambda^2 \underline{1}\bigr)\,
+    \mathrm{d}\vec{\varphi} = \underline{J}^{T}\,\mathrm{d}\vec{x}.
+    \label{}
+\end{equation}
+The matrix on the left is symmetric and positive definite for every $\lambda > 0$, so the
+system can be solved directly, e.g.\ with a Cholesky decomposition.
+
+We can also insert the SVD $\underline{J} = \underline{U}\,\underline{S}\,\underline{V}^{T}$
+into the damped least squares formula to find the relation between the SVD and damped least 
+squares solution. Using
+$\underline{U}^{T}\underline{U} = \underline{1}$ and, since $\underline{V}$ is square and
+orthogonal, $\underline{1} = \underline{V}\,\underline{V}^{T}$,
+\begin{align}
+    \Bigl[\bigl(\underline{U}\,\underline{S}\,\underline{V}^{T}\bigr)^{T}
+    \bigl(\underline{U}\,\underline{S}\,\underline{V}^{T}\bigr)
+    + \lambda^2 \underline{1}\Bigr]\,\mathrm{d}\vec{\varphi}
+    &= \bigl(\underline{U}\,\underline{S}\,\underline{V}^{T}\bigr)^{T}\,\mathrm{d}\vec{x},
+    \nonumber \\
+    \bigl[\underline{V}\,\underline{S}^{2}\,\underline{V}^{T} + \lambda^2 \underline{1}\bigr]
+    \,\mathrm{d}\vec{\varphi}
+    &= \underline{V}\,\underline{S}\,\underline{U}^{T}\,\mathrm{d}\vec{x},
+    \nonumber \\
+    \underline{V}\,\bigl(\underline{S}^{2} + \lambda^2 \underline{1}\bigr)\,\underline{V}^{T}
+    \,\mathrm{d}\vec{\varphi}
+    &= \underline{V}\,\underline{S}\,\underline{U}^{T}\,\mathrm{d}\vec{x},
+    \nonumber \\
+    \mathrm{d}\vec{\varphi}
+    &= \underline{V}\,\bigl(\underline{S}^{2} + \lambda^2 \underline{1}\bigr)^{-1}
+       \underline{S}\,\underline{U}^{T}\,\mathrm{d}\vec{x},
+    \nonumber \\
+    \mathrm{d}\vec{\varphi}
+    &= \underline{V}\,\underline{S}'\,\underline{U}^{T}\,\mathrm{d}\vec{x},
+    \label{eq:dls_svd}
+\end{align}
+with the diagonal matrix $\underline{S}'$ whose entries are
+\begin{equation}
+    S'_{ii} = \frac{\sigma_i}{\sigma_i^2 + \lambda^2},
+    \label{}
+\end{equation}
+where $\sigma_i = S_{ii}$ is the $i$-th singular value. So for $\lambda = 0$ the
+least-squares solution is the same as the SVD solution, $S'_{ii} = 1/\sigma_i$, provided all
+singular values are nonzero. For $\lambda \to \infty$, $S'_{ii} \to 0$ and
+the solution of damped least squares is $\vec{0}$. The damping $\lambda$ interpolates between
+both.
+
+\paragraph{Neumann series.}
+Factoring out $\lambda^2$ gives
+\begin{equation}
+    \mathrm{d}\vec{\varphi} = \frac{1}{\lambda^2}
+    \Bigl[\underline{1} + \frac{1}{\lambda^2}\,\underline{J}^{T}\underline{J}\Bigr]^{-1}
+    \underline{J}^{T}\,\mathrm{d}\vec{x}
+    = \frac{1}{\lambda^2} \sum_{n=0}^{\infty}
+    \Bigl(-\frac{1}{\lambda^2}\,\underline{J}^{T}\underline{J}\Bigr)^{n}
+    \underline{J}^{T}\,\mathrm{d}\vec{x},
+    \label{}
+\end{equation}
+which converges if $\rho(\underline{J}^{T}\underline{J}) < \lambda^2$, with $\rho$ the
+spectral radius, i.e.\ the largest squared singular value. For $\lambda^2 = 1$ the first two
+approximations are
+\begin{align}
+    \mathrm{d}\vec{\varphi} &\approx \underline{J}^{T}\,\mathrm{d}\vec{x}, \\
+    \mathrm{d}\vec{\varphi} &\approx \underline{J}^{T}\,\mathrm{d}\vec{x}
+    - \underline{J}^{T}\underline{J}\,\underline{J}^{T}\,\mathrm{d}\vec{x}.
+\end{align}
+The first is the Jacobian-transpose method, i.e.\ gradient descent on the squared distance,
+which needs a step-size control in practice. Each further term costs two matrix--vector
+products. Note that the convergence condition depends on the units: the position rows scale
+with the chosen length unit, so the same arm may satisfy it in metres and violate it in
+millimetres.
+
+The convergence condition forces the damping to exceed every singular value. After one
+step, the component of the distance along the direction of $\sigma_k$ is then reduced only to
+the fraction $\lambda^2 / (\sigma_k^2 + \lambda^2) \geq 1/2$, independently of how close the
+target already is, so the outer iteration converges only linearly. Since the system is
+small, solving the normal equations directly is preferable: it gives the exact damped step
+for any $\lambda$ at comparable cost.
+
+% LU decomposition without pivoting.
+% Requires amsmath, amssymb; matrices are underlined, vectors carry arrows.
+
+\section{LU decomposition}
+\label{}
+Please consult \cite{wiki_lu} for more details. \newline
+Assume $\underline{A} \in \mathbb{R}^{N \times N}$ and $\vec{x}, \vec{b} \in \mathbb{R}^N$. We
+want to solve
+\begin{equation}
+    \underline{A}\,\vec{x} = \vec{b}
+    \label{}
+\end{equation}
+by decomposing $\underline{A}$ into a lower triangular matrix
+$\underline{L} \in \mathbb{R}^{N \times N}$ and an upper triangular matrix
+$\underline{U} \in \mathbb{R}^{N \times N}$,
+\begin{equation}
+    \underline{A} = \underline{L}\,\underline{U}.
+    \label{}
+\end{equation}
+Then the system can be solved by first finding $\vec{y} \in \mathbb{R}^N$ from
+\begin{equation}
+    \underline{L}\,\vec{y} = \vec{b}
+    \label{}
+\end{equation}
+by forward substitution, and then $\vec{x}$ from
+\begin{equation}
+    \underline{U}\,\vec{x} = \vec{y}
+    \label{}
+\end{equation}
+by backward substitution.
+
+\subsection{Gaussian elimination}
+\label{}
+
+The simplest algorithm, Gaussian elimination without pivoting, does not work in general.
+$\underline{A}$ is brought into upper triangular form by subtracting, for
+$k = 1, \dots, N-1$, suitable multiples of row $k$ from the rows below it, such that their
+entries in column $k$ vanish. With $\underline{A}^{(1)} = \underline{A}$ and
+$\underline{A}^{(k+1)}$ the matrix after eliminating column $k$, the entries
+$a^{(k)}_{ij}$ change as
+\begin{equation}
+    a^{(k+1)}_{ij} = a^{(k)}_{ij} - m_{ik}\, a^{(k)}_{kj},
+    \qquad
+    m_{ik} = \frac{a^{(k)}_{ik}}{a^{(k)}_{kk}},
+    \qquad i > k,
+    \label{eq:lu_elimination_step}
+\end{equation}
+while rows $1, \dots, k$ remain unchanged. Here $m_{ik}$ is the multiplier for row $i$ in
+step $k$. Equation~\eqref{eq:lu_elimination_step} eliminates the entries of column $k$ below the diagonal. The
+procedure does not destroy the structure of the columns before $k$, since
+$a^{(k)}_{kj} = 0$ for $j < k$.
+
+The algorithm fails as soon as a pivot $a^{(k)}_{kk}$ vanishes, even if $\underline{A}$ is
+invertible, e.g.\ for
+\begin{equation}
+    \underline{A} =
+    \begin{pmatrix}
+        0 & 1 \\
+        1 & 0
+    \end{pmatrix}.
+    \label{}
+\end{equation}
+It is also numerically unstable if a pivot is merely small, since the multipliers
+$m_{ik}$ then become large and amplify rounding errors. Both problems are addressed by
+pivoting.
+
+\subsection{Elimination matrices}
+\label{}
+
+Subtracting $m_{ik}$ times row $k$ from row $i$ can also be described by a multiplication
+from the left with the matrix that equals the identity except for the entry $-m_{ik}$ in
+row $i$, column $k$, below the diagonal element of row $k$:
+\begin{equation}
+    \begin{array}{r}
+        \vphantom{1} \\ \vphantom{\ddots} \\ \text{row } k \;\rightarrow \\
+        \vphantom{\ddots} \\ \text{row } i \;\rightarrow \\ \vphantom{\ddots} \\ \vphantom{1}
+    \end{array}
+    \!\!
+    \begin{pmatrix}
+        1 &        &         &        &   &        &   \\
+          & \ddots &         &        &   &        &   \\
+          &        & 1       &        &   &        &   \\
+          &        &         & \ddots &   &        &   \\
+          &        & -m_{ik} &        & 1 &        &   \\
+          &        &         &        &   & \ddots &   \\
+          &        &         &        &   &        & 1
+    \end{pmatrix}
+    \label{}
+\end{equation}
+All entries not shown are zero.
+The row operations within one step commute, since each changes a different row and none
+changes row $k$. All of them together are therefore described by the matrix
+$\underline{L}_k^{-1}$, which has only ones on the diagonal and
+\begin{equation}
+    \bigl(\underline{L}_k^{-1}\bigr)_{ik} = -m_{ik}
+    = -\frac{a^{(k)}_{ik}}{a^{(k)}_{kk}},
+    \qquad i > k,
+    \label{}
+\end{equation}
+as its only other nonzero entries. Different $\underline{L}_k^{-1}$ are not independent,
+since step $k-1$ changes the entries $a^{(k)}_{ik}$ and $a^{(k)}_{kk}$ used in step $k$.
+
+The inverse of subtracting a multiple of row $k$ from row $i$ is adding the same multiple
+back. Therefore
+\begin{equation}
+    \bigl(\underline{L}_k\bigr)_{ik} = -\bigl(\underline{L}_k^{-1}\bigr)_{ik} = m_{ik},
+    \qquad i > k.
+    \label{}
+\end{equation}
+In matrix form, with $\vec{c}_k$ the vector of multipliers, $(\vec{c}_k)_i = m_{ik}$ for
+$i > k$ and zero otherwise, and $\vec{e}_k$ the $k$-th unit vector,
+\begin{equation}
+    \bigl(\underline{1} + \vec{c}_k \vec{e}_k^{\,T}\bigr)
+    \bigl(\underline{1} - \vec{c}_k \vec{e}_k^{\,T}\bigr)
+    = \underline{1} - \vec{c}_k \bigl(\vec{e}_k^{\,T} \vec{c}_k\bigr) \vec{e}_k^{\,T}
+    = \underline{1},
+    \label{}
+\end{equation}
+since $\vec{e}_k^{\,T} \vec{c}_k = 0$: the operation does not change row $k$ itself.
+
+With $\underline{L}_k^{-1}$ bringing column $k$ into upper triangular form,
+\begin{align}
+    \underline{L}_{N-1}^{-1} \cdots \underline{L}_1^{-1}\,\underline{A} &= \underline{U},
+    \label{} \\
+    \underline{A} = \underline{L}_1 \cdots \underline{L}_{N-1}\,\underline{U}
+    &= \underline{L}_{1,\dots,N-1}\,\underline{U}.
+    \label{}
+\end{align}
+
+\subsection{Assembling \texorpdfstring{$\underline{L}$}{L}}
+\label{}
+
+Remarkably, the product on the right-hand side needs no computation:
+\begin{equation}
+    \bigl(\underline{L}_{1,\dots,N-1}\bigr)_{ij} = \bigl(\underline{L}_j\bigr)_{ij}
+    = m_{ij},
+    \qquad i > j,
+    \label{}
+\end{equation}
+with ones on the diagonal and zeros above it. The reason is that all cross terms vanish:
+for $k < l$,
+\begin{equation}
+    \underline{L}_k\,\underline{L}_l
+    = \underline{1} + \vec{c}_k \vec{e}_k^{\,T} + \vec{c}_l \vec{e}_l^{\,T}
+    + \vec{c}_k \bigl(\vec{e}_k^{\,T} \vec{c}_l\bigr) \vec{e}_l^{\,T},
+    \label{}
+\end{equation}
+and $\vec{e}_k^{\,T} \vec{c}_l = (\vec{c}_l)_k = 0$, because $\vec{c}_l$ vanishes in all
+positions up to $l$. In the opposite order, as in the product of the
+$\underline{L}_k^{-1}$, the corresponding factor $(\vec{c}_k)_l$ is in general nonzero, so
+that product has cross terms and is never formed.
+
+In practice, the multiplier $m_{ik}$ is therefore stored in place of the zero it creates in
+column $k$ of $\underline{A}$, and $\underline{L}$ and $\underline{U}$ share the storage of
+$\underline{A}$. The factorization costs about $\tfrac{2}{3}N^3$ floating-point operations,
+and each forward or backward substitution $\mathcal{O}(N^2)$.
+
+\subsection{Pivoting}
+\label{}
+
+The weakness of Gaussian elimination is the pivot $a^{(k)}_{kk}$. Before step $k$, we
+therefore swap row $k$ with the row $j \geq k$ that holds the largest absolute value in
+column $k$ on or below the diagonal, so that this value becomes the pivot. We describe the
+swap by the permutation matrix $\underline{P}_k$, which exchanges rows $k$ and $j$
+($\underline{P}_k = \underline{1}$ if $j = k$). For invertible $\underline{A}$ the pivot is
+then never zero, since a vanishing column below the diagonal would make $\underline{A}$
+singular, and all multipliers satisfy $\lvert m_{ik} \rvert \leq 1$, which keeps rounding
+errors from being amplified. This way, $\underline{A}$ can always be brought into upper
+triangular form using only the elimination matrices $\underline{L}_k^{-1}$ and the
+permutation matrices $\underline{P}_k$:
+\begin{equation}
+    \underline{L}_{N-1}^{-1}\,\underline{P}_{N-1} \cdots
+    \underline{L}_2^{-1}\,\underline{P}_2\,\underline{L}_1^{-1}\,\underline{P}_1\,
+    \underline{A} = \underline{U}.
+    \label{eq:lu_pivoted_elimination}
+\end{equation}
+
+However, a product such as $\underline{P}_2\,\underline{L}_1^{-1}$ is no longer lower
+triangular: since $\underline{P}_2$ swaps two rows, the ones on the diagonal in those rows
+move off the diagonal, and one of them ends up in the upper triangular part. For
+$N = 3$, with $\underline{P}_2$ swapping rows 2 and 3,
+\begin{equation}
+    \underline{P}_2\,\underline{L}_1^{-1} =
+    \begin{pmatrix}
+        1 & 0 & 0 \\
+        0 & 0 & 1 \\
+        0 & 1 & 0
+    \end{pmatrix}
+    \begin{pmatrix}
+        1       & 0 & 0 \\
+        -m_{21} & 1 & 0 \\
+        -m_{31} & 0 & 1
+    \end{pmatrix}
+    =
+    \begin{pmatrix}
+        1       & 0 & 0 \\
+        -m_{31} & 0 & 1 \\
+        -m_{21} & 1 & 0
+    \end{pmatrix}.
+    \label{}
+\end{equation}
+The example also shows that swapping columns 2 and 3 as well would restore the diagonal:
+\begin{equation}
+    \underline{P}_2\,\underline{L}_1^{-1}\,\underline{P}_2 =
+    \begin{pmatrix}
+        1       & 0 & 0 \\
+        -m_{31} & 1 & 0 \\
+        -m_{21} & 0 & 1
+    \end{pmatrix}.
+    \label{}
+\end{equation}
+In general, the special structure of the $\underline{L}_k^{-1}$ ensures that
+\begin{equation}
+    \underline{P}_i\,\underline{L}_k^{-1}\,\underline{P}_i
+    \qquad \text{with } i > k
+    \label{}
+\end{equation}
+is again lower triangular, since $\underline{P}_i$ only swaps rows and columns with indices
+greater than $k$. This is in fact quite obvious: $\underline{L}_k^{-1}$ only has the
+diagonal of ones, which remains unchanged under paired row and column swaps, and entries in
+column $k$, which is never touched by the column swaps. The row swaps only affect rows with
+indices greater than $k$ and therefore cannot destroy the lower triangular structure
+either; they merely reorder the multipliers within column $k$.
+
+Since every swap is its own inverse, $\underline{P}_i\,\underline{P}_i = \underline{1}$, we can
+insert such pairs into \eqref{eq:lu_pivoted_elimination} to move all permutations to the
+right. With the conjugated elimination matrices
+\begin{equation}
+    \tilde{\underline{L}}_k^{-1} \coloneqq
+    \underline{P}_{N-1} \cdots \underline{P}_{k+1}\,\underline{L}_k^{-1}\,
+    \underline{P}_{k+1} \cdots \underline{P}_{N-1},
+    \qquad \tilde{\underline{L}}_{N-1}^{-1} = \underline{L}_{N-1}^{-1},
+    \label{}
+\end{equation}
+which are lower triangular by the argument above, and
+$\underline{P} \coloneqq \underline{P}_{N-1} \cdots \underline{P}_1$, this gives
+\begin{align}
+    \tilde{\underline{L}}_{N-1}^{-1} \cdots \tilde{\underline{L}}_1^{-1}\,
+    \underline{P}\,\underline{A} &= \underline{U},
+    \label{} \\
+    \underline{P}\,\underline{A} = \tilde{\underline{L}}_1 \cdots \tilde{\underline{L}}_{N-1}\,
+    \underline{U} &= \underline{L}\,\underline{U}.
+    \label{}
+\end{align}
+The $\tilde{\underline{L}}_k$ have the same structure as the $\underline{L}_k$, so
+$\underline{L}$ is again assembled for free from the multipliers. In the in-place
+implementation, this happens automatically by swapping whole rows of the storage, including
+the multipliers already stored in them.
+
+Instead of solving $\underline{A}\,\vec{x} = \vec{b}$, we then solve
+\begin{equation}
+    \underline{P}\,\underline{A}\,\vec{x} = \underline{L}\,\underline{U}\,\vec{x}
+    = \underline{P}\,\vec{b},
+    \label{}
+\end{equation}
+i.e.\ $\underline{L}\,\vec{y} = \underline{P}\,\vec{b}$ by forward substitution and
+$\underline{U}\,\vec{x} = \vec{y}$ by backward substitution. The permutation $\underline{P}$
+is stored as an index array rather than as a matrix.
+
+% Cholesky decomposition: existence proof via the outer-product algorithm.
+% Requires amsmath, amssymb; matrices are underlined, vectors carry arrows.
+
+\section{Cholesky decomposition}
+\label{}
+
+Please refer to \cite{wiki_cholesky} for more details, but differently structured proof.
+
+\paragraph{Theorem.}
+A Hermitian positive definite matrix $\underline{A} \in \mathbb{C}^{n \times n}$ can be
+decomposed into a lower triangular matrix $\underline{L}$ and its Hermitian conjugate,
+\begin{equation}
+    \underline{A} = \underline{L}\,\underline{L}^{\dagger},
+    \label{}
+\end{equation}
+where $\underline{L}$ can be chosen with a positive real diagonal; with that choice it is
+unique. For a real symmetric positive definite matrix, $\underline{L}$ is real and
+$\underline{L}^{\dagger} = \underline{L}^{T}$
+
+\paragraph{Proof.}
+The proof is constructive: the outer-product algorithm computes the factorization. With
+$\underline{A}^{(1)} \coloneqq \underline{A}$, its step $i = 1, \dots, n$ reads
+\begin{equation}
+    \underline{A}^{(i)} = \underline{L}_i\,\underline{A}^{(i+1)}\,\underline{L}_i^{\dagger},
+    \label{eq:cholesky_step}
+\end{equation}
+where
+\begin{equation}
+    \underline{A}^{(i)} =
+    \begin{pmatrix}
+        \underline{1}_{i-1} & \vec{0}      & \underline{0}         \\
+        \vec{0}^{\,T}       & a^{(i)}_{ii} & \vec{b}_i^{\,\dagger} \\
+        \underline{0}       & \vec{b}_i    & \underline{B}^{(i)}
+    \end{pmatrix},
+    \qquad
+    \underline{L}_i =
+    \begin{pmatrix}
+        \underline{1}_{i-1} & \vec{0}                                    & \underline{0}       \\
+        \vec{0}^{\,T}       & \sqrt{a^{(i)}_{ii}}                        & \vec{0}^{\,T}       \\
+        \underline{0}       & \dfrac{1}{\sqrt{a^{(i)}_{ii}}}\,\vec{b}_i   & \underline{1}_{n-i}
+    \end{pmatrix}.
+    \label{}
+\end{equation}
+Here $a^{(i)}_{ii}$ is the pivot of $\underline{A}^{(i)}$, not an entry of the original
+$\underline{A}$, $\vec{b}_i \in \mathbb{C}^{n-i}$ and
+$\underline{B}^{(i)} \in \mathbb{C}^{(n-i) \times (n-i)}$; blocks of size zero are omitted.
+Multiplying out shows that \eqref{eq:cholesky_step} holds with
+\begin{equation}
+    \underline{A}^{(i+1)} =
+    \begin{pmatrix}
+        \underline{1}_{i} & \underline{0}        \\
+        \underline{0}     & \underline{S}^{(i)}
+    \end{pmatrix},
+    \qquad
+    \underline{S}^{(i)} \coloneqq \underline{B}^{(i)}
+    - \frac{1}{a^{(i)}_{ii}}\,\vec{b}_i\,\vec{b}_i^{\,\dagger}
+    \in \mathbb{C}^{(n-i) \times (n-i)}:
+    \label{}
+\end{equation}
+the pivot gives $\sqrt{a^{(i)}_{ii}} \cdot 1 \cdot \sqrt{a^{(i)}_{ii}} = a^{(i)}_{ii}$, the
+column gives $\bigl(\vec{b}_i / \sqrt{a^{(i)}_{ii}}\bigr) \sqrt{a^{(i)}_{ii}} = \vec{b}_i$, and
+the trailing block gives
+$\vec{b}_i \vec{b}_i^{\,\dagger} / a^{(i)}_{ii} + \underline{S}^{(i)} = \underline{B}^{(i)}$.
+The blocks of the next step are read off from $\underline{S}^{(i)}$:
+\begin{equation}
+    a^{(i+1)}_{i+1,i+1} = \bigl[\underline{S}^{(i)}\bigr]_{1,1},
+    \qquad
+    \vec{b}_{i+1} = \bigl[\underline{S}^{(i)}\bigr]_{2:(n-i),\,1},
+    \qquad
+    \underline{B}^{(i+1)} = \bigl[\underline{S}^{(i)}\bigr]_{2:(n-i),\,2:(n-i)}.
+    \label{}
+\end{equation}
+
+It remains to show that the square root and the division in $\underline{L}_i$ are well
+defined, i.e.\ that every pivot $a^{(i)}_{ii}$ is positive. We show by induction over $i$
+that every $\underline{A}^{(i)}$ is Hermitian positive definite. For $i = 1$ this is the
+assumption on $\underline{A}$. If $\underline{A}^{(i)}$ is Hermitian positive definite, then
+\begin{equation}
+    a^{(i)}_{ii} = \vec{e}_i^{\,T}\,\underline{A}^{(i)}\,\vec{e}_i > 0,
+    \label{}
+\end{equation}
+with $\vec{e}_i$ the $i$-th unit vector. Hence $\underline{L}_i$ is well defined. Being
+triangular with the diagonal entries $1$ and $\sqrt{a^{(i)}_{ii}} > 0$, it is also
+invertible, and by \eqref{eq:cholesky_step}
+\begin{equation}
+    \underline{A}^{(i+1)} = \underline{L}_i^{-1}\,\underline{A}^{(i)}\,
+    \bigl(\underline{L}_i^{\dagger}\bigr)^{-1}.
+    \label{}
+\end{equation}
+This congruence preserves hermiticity, so $\underline{A}^{(i+1)}$ is Hermitian, which the block
+form above relies on. For any $\vec{x} \neq \vec{0}$, let
+$\vec{y} = \bigl(\underline{L}_i^{\dagger}\bigr)^{-1} \vec{x}$. Then
+\begin{equation}
+    \vec{x}^{\,\dagger}\,\underline{A}^{(i+1)}\,\vec{x}
+    = \vec{y}^{\,\dagger}\,\underline{A}^{(i)}\,\vec{y} > 0,
+    \label{}
+\end{equation}
+where the inequality needs $\vec{y} \neq \vec{0}$. This follows from the positive pivot
+shown above: because $a^{(i)}_{ii} > 0$, $\underline{L}_i^{\dagger}$ is invertible, and
+$\vec{x} = \underline{L}_i^{\dagger}\,\vec{y}$, so $\vec{y} = \vec{0}$ would force
+$\vec{x} = \vec{0}$. Thus $\underline{A}^{(i+1)}$ is positive definite, which completes the
+induction. In particular, every pivot $a^{(i)}_{ii}$, $i = 1, \dots, n$, is positive, so
+every $\underline{L}_i$ is well defined.
+
+After the last step, $\underline{A}^{(n+1)} = \underline{1}$, and
+\begin{equation}
+    \underline{A}
+    = \underline{L}_1 \cdots \underline{L}_n\,\underline{L}_n^{\dagger} \cdots
+      \underline{L}_1^{\dagger}
+    = \underline{L}\,\underline{L}^{\dagger},
+    \qquad
+    \underline{L} = \underline{L}_1 \cdots \underline{L}_n,
+    \label{}
+\end{equation}
+where $\underline{L}$ is lower triangular as a product of lower triangular matrices. As in
+the LU decomposition, the product needs no computation: column $i$ of $\underline{L}$ is
+column $i$ of $\underline{L}_i$, i.e.\ $\sqrt{a^{(i)}_{ii}}$ on the diagonal and
+$\vec{b}_i / \sqrt{a^{(i)}_{ii}}$ below it. \hfill $\square$
+
+\subsection{Algorithm}
+\label{}
+
+Since the decomposition exists (see the theorem above), comparing the entries of
+$\underline{A} = \underline{L}\,\underline{L}^{\dagger}$ gives a relation between the entries
+of $\underline{L}$ and $\underline{A}$. As $\underline{L}$ is lower
+triangular,
+\begin{equation}
+    A_{ij} = \sum_{k=1}^{j} L_{ik}\,L_{jk}^{*}, \qquad i \geq j,
+    \label{}
+\end{equation}
+where $A_{ij}$ and $L_{ij}$ are the entries in row $i$ and column $j$, and $^{*}$ denotes
+complex conjugation. Solving for the last term of the sum yields
+\begin{align}
+    L_{jj} &= \sqrt{A_{jj} - \sum_{k=1}^{j-1} L_{jk}^{*}\,L_{jk}}
+            = \sqrt{A_{jj} - \sum_{k=1}^{j-1} \lvert L_{jk} \rvert^{2}},
+    \label{eq:cholesky_diagonal} \\
+    L_{ij} &= \frac{1}{L_{jj}} \Bigl( A_{ij} - \sum_{k=1}^{j-1} L_{jk}^{*}\,L_{ik} \Bigr),
+    \qquad i > j.
+    \label{eq:cholesky_offdiagonal}
+\end{align}
+Every entry depends only on entries of $\underline{L}$ in columns $k < j$ and, below the
+diagonal, on $L_{jj}$. As seed for the algorithm one uses $L_{11} = \sqrt{A_{11}}$, which is
+\eqref{eq:cholesky_diagonal} for $j = 1$ with an empty sum.
+
+\paragraph{Example ($3 \times 3$).}
+\begin{equation}
+    \begin{pmatrix}
+        L_{11} & 0      & 0      \\
+        L_{21} & L_{22} & 0      \\
+        L_{31} & L_{32} & L_{33}
+    \end{pmatrix}
+    \begin{pmatrix}
+        L_{11} & L_{21}^{*} & L_{31}^{*} \\
+        0      & L_{22}     & L_{32}^{*} \\
+        0      & 0          & L_{33}
+    \end{pmatrix}
+    =
+    \begin{pmatrix}
+        A_{11} & A_{21}^{*} & A_{31}^{*} \\
+        A_{21} & A_{22}     & A_{32}^{*} \\
+        A_{31} & A_{32}     & A_{33}
+    \end{pmatrix},
+    \label{}
+\end{equation}
+where the diagonal entries $L_{jj}$ are real. Comparing entries column by column gives
+\begin{align}
+    L_{11} &= \sqrt{A_{11}}, \\
+    L_{21}\,L_{11} &= A_{21}
+    &&\Rightarrow & L_{21} &= \frac{A_{21}}{L_{11}}, \\
+    L_{22}^{2} + \lvert L_{21} \rvert^{2} &= A_{22}
+    &&\Rightarrow & L_{22} &= \sqrt{A_{22} - \lvert L_{21} \rvert^{2}}.
+\end{align}
+
+And so on.
