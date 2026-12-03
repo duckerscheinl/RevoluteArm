@@ -83,44 +83,50 @@ constexpr linalg::Vector<T,n_rows> get_col(const linalg::Matrix<T,n_rows,n_cols>
 }
 
 template<typename T, std::size_t n_rows1, std::size_t n_cols1, std::size_t n_cols2>
-constexpr Matrix<T, n_rows1, n_cols2> operator*(const Matrix<T,n_rows1,n_cols1>& A, const Matrix<T,n_cols1,n_cols2>& B)
+constexpr Matrix<T,n_rows1,n_cols2> operator*(const Matrix<T,n_rows1,n_cols1>& A, const Matrix<T,n_cols1,n_cols2>& B)
 {
     Matrix<T,n_rows1,n_cols2> prod;
     for (std::size_t i=0; i<n_rows1; i++){
         for (std::size_t j=0; j<n_cols1; j++){
-            for (std::size_t k=0; k<n_cols2; k++){
+            for (std::size_t k=0; k<n_cols2; k++)
                 prod[i,k] += A[i,j]*B[j,k];
-            }
         }
     }
-
     return prod;
 }
 
 template<typename T, std::size_t n_rows, std::size_t n_cols>
-constexpr Matrix<T, n_rows, n_cols> operator-(const Matrix<T,n_rows,n_cols>& A, const Matrix<T,n_rows,n_cols>& B)
+constexpr Matrix<T, n_rows, n_cols>& operator-=(Matrix<T,n_rows,n_cols>& A, const Matrix<T,n_rows,n_cols>& B)
 {
-    Matrix<T,n_rows,n_cols> sub;
     for (std::size_t i=0; i<n_rows; i++){
-        for (std::size_t j=0; j<n_cols; j++){
-            sub[i,j] = A[i,j]-B[i,j];
-        }
+        for (std::size_t j=0; j<n_cols; j++)
+            A[i,j]-=B[i,j];
     }
-
-    return sub;
+    return A;
 }
 
 template<typename T, std::size_t n_rows, std::size_t n_cols>
-constexpr Matrix<T, n_rows, n_cols> operator+(const Matrix<T,n_rows,n_cols>& A, const Matrix<T,n_rows,n_cols>& B)
+constexpr Matrix<T, n_rows, n_cols> operator-(Matrix<T,n_rows,n_cols> A, const Matrix<T,n_rows,n_cols>& B)
 {
-    Matrix<T,n_rows,n_cols> add;
-    for (std::size_t i=0; i<n_rows; i++){
-        for (std::size_t j=0; j<n_cols; j++){
-            add[i,j] = A[i,j]+B[i,j];
-        }
-    }
+    A -= B;
+    return A;
+}
 
-    return add;
+template<typename T, std::size_t n_rows, std::size_t n_cols>
+constexpr Matrix<T, n_rows, n_cols>& operator+=(Matrix<T,n_rows,n_cols>& A, const Matrix<T,n_rows,n_cols>& B)
+{
+    for (std::size_t i=0; i<n_rows; i++){
+        for (std::size_t j=0; j<n_cols; j++)
+            A[i,j] += B[i,j];
+    }
+    return A;
+}
+
+template<typename T, std::size_t n_rows, std::size_t n_cols>
+constexpr Matrix<T, n_rows, n_cols> operator+(Matrix<T,n_rows,n_cols> A, const Matrix<T,n_rows,n_cols>& B)
+{
+    A += B;
+    return A;
 }
 
 template<typename T, std::size_t n_rows, std::size_t n_cols>
@@ -185,6 +191,25 @@ constexpr void swap_rows_fastforsmall(Matrix<T,n_rows,n_cols>& M, std::size_t r1
     std::swap_ranges(M.begin()+r1*n_cols, M.begin()+(r1+1)*n_cols, M.begin()+r2*n_cols);
 }
 
+// M = diag(w) M.
+template<typename T, std::size_t n_rows, std::size_t n_cols>
+constexpr void scale_rows(Matrix<T, n_rows, n_cols>& M, const Vector<T, n_rows>& w){
+    for(std::size_t i = 0; i < n_rows; i++){
+        T weight = w[i];
+        for(std::size_t j = 0; j < n_cols; j++)
+            M[i,j] *= weight;
+    }
+}
+
+// M = M diag(w).
+template<typename T, std::size_t n_rows, std::size_t n_cols>
+constexpr void scale_cols(Matrix<T, n_rows, n_cols>& M, const Vector<T, n_cols>& w){
+    for(std::size_t i = 0; i < n_rows; i++){
+        for(std::size_t j = 0; j < n_cols; j++)
+            M[i,j] *= w[j];
+    }
+}
+
 template<typename T, std::size_t n_rows, std::size_t n_cols, typename Proj = std::identity>
 constexpr std::size_t argmax_column(const Matrix<T,n_rows,n_cols>& M, std::size_t col, std::size_t first_row = 0, Proj proj = {}){
     assert (col < n_cols);
@@ -198,6 +223,22 @@ constexpr std::size_t argmax_column(const Matrix<T,n_rows,n_cols>& M, std::size_
         }
     }
     return ind;
+}
+
+// G = A A^T, the Gram matrix of the rows of A.
+template<typename T, std::size_t n_rows, std::size_t n_cols>
+constexpr Matrix<T, n_rows, n_rows> gram_rows(const Matrix<T, n_rows, n_cols>& A)
+{
+    Matrix<T, n_rows, n_rows> G;
+    for (std::size_t i = 0; i < n_rows; ++i)
+        for (std::size_t j = 0; j <= i; ++j) {
+            T s = T(0);
+            for (std::size_t k = 0; k < n_cols; ++k)
+                s += A[i, k] * A[j, k];
+            G[i, j] = s;
+            G[j, i] = s;                     
+        }
+    return G;
 }
 
 // Norms: ----------------------------------------------------------------------------

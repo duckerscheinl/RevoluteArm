@@ -26,7 +26,7 @@ template<std::floating_point T, std::size_t n_joints>
 struct NumericForwardResult {
     std::array<linalg::Vector<T,3>, n_joints> z;   // joint rotation axes, world
     std::array<linalg::Vector<T,3>, n_joints> p;   // points on the axes, world
-    Rigid<T> tool;             // tool pose, world
+    Rigid<T> tool_pose;             // tool pose, world
 };
 
 template<std::floating_point T, Twist tool_twist, Twist... twists>
@@ -42,7 +42,7 @@ NumericForwardResult<T, sizeof...(twists)> forward_numeric(std::type_identity_t<
         res.z[i] = linalg::get_col(frame.ori,2);
     }
     frame = frame*tool.bridge_trafo();
-    res.tool = frame;
+    res.tool_pose = frame;
     return res;
 }
 
