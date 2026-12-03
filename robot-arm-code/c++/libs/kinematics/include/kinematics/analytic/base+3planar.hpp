@@ -46,19 +46,21 @@ using Branch = RevoluteBranch<T, Twist::Zero, Twist::Plus90, Twist::Zero, Twist:
 std::floating_point theta: angle of vertical approach 0 corresponds to approach from above. 
 */
 template<std::floating_point T>
-arm4R_bnp::Solutions<T> inverse(std::type_identity_t<std::array<T, 3>> pos, std::type_identity_t<T> theta, const arm4R_bnp::Arm<T>& arm, const ToolLink<T, Twist::Plus90>& tool)
+arm4R_bnp::Solutions<T> inverse(std::type_identity_t<linalg::Vector<T, 3>> pos, std::type_identity_t<T> theta, const arm4R_bnp::Arm<T>& arm, const ToolLink<T, Twist::Plus90>& tool)
 {
     constexpr T pi = std::numbers::pi_v<T>;
+    const std::array<Link<T>,4> links = arm.links();
+    const T x = pos[0], y = pos[1], z = pos[2];
     T total_offset = -tool.translation()[1];
     for (std::size_t i = 1; i < 4; i++)
-        total_offset -= arm.links()[i].transl_ra(); // z-axis points in global -y direction.
-    const T norm_xy = std::sqrt(pos[0]*pos[0]+pos[1]*pos[1]);
+        total_offset -= links[i].transl_ra(); // z-axis points in global -y direction.
+    const T norm_xy = std::sqrt(x*x+y*y);
     arm4R_bnp::Solutions<T> solutions{};
     if (norm_xy < std::abs(total_offset))
         return solutions;
 
-    const T phi_t     = std::atan2(pos[1],pos[0]);
-    const T proj_x_t  = std::sqrt(pos[0]*pos[0]+pos[1]*pos[1]-total_offset*total_offset);
+    const T phi_t     = std::atan2(y,x);
+    const T proj_x_t  = std::sqrt(x*x+y*y-total_offset*total_offset);
     const T dphi0     = std::atan2(total_offset, proj_x_t);
 
     const T sin_th = std::sin(theta); const T cos_th  = std::cos(theta);
@@ -66,10 +68,9 @@ arm4R_bnp::Solutions<T> inverse(std::type_identity_t<std::array<T, 3>> pos, std:
     
     for (int reach_front = 0; reach_front < 2; reach_front++){
         const T t_cn = (reach_front ? 1 : -1) * tool.translation()[0];
-        const T proj_x_p3  = proj_x_t - t_ra*sin_th - t_cn*cos_th - arm.links()[1].transl_cn();
-        const T z_p3 = pos[2] + t_ra*cos_th - t_cn*sin_th - arm.links()[0].transl_ra();
-        const planar::Solutions<T> phi1_2 = planar::inverse<T>(proj_x_p3, z_p3, 
-        arm.links()[2].transl_cn(), arm.links()[3].transl_cn());
+        const T proj_x_p3  = proj_x_t - t_ra*sin_th - t_cn*cos_th - links[1].transl_cn();
+        const T z_p3 = z + t_ra*cos_th - t_cn*sin_th - links[0].transl_ra();
+        const planar::Solutions<T> phi1_2 = planar::inverse<T>(proj_x_p3, z_p3,links[2].transl_cn(), links[3].transl_cn());
         const T phi0 = std::remainder(phi_t - reach_front * dphi0 + (1-reach_front) * (dphi0 + pi), 2*pi);
         for(int elbow_up = 0; elbow_up < 2; elbow_up++){
             if (!phi1_2[elbow_up]) continue;

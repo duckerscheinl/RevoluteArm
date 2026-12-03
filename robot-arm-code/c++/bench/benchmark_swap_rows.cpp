@@ -61,16 +61,16 @@ void run()
     for (auto& p : pairs) p = {row(rng), row(rng)};
 
     // Both versions must produce the same matrix before their timings mean anything
-    for (auto [r1, r2] : pairs) swap_rows1(*A, r1, r2);
-    for (auto [r1, r2] : pairs) swap_rows2(*B, r1, r2);
+    for (auto [r1, r2] : pairs) linalg::swap_rows(*A, r1, r2);
+    for (auto [r1, r2] : pairs) linalg::swap_rows_fastforsmall(*B, r1, r2);
     bool agree = std::equal(A->begin(), A->end(), B->begin());
 
     double t_loop = time_per_call([&] {
-        for (auto [r1, r2] : pairs) swap_rows1(*A, r1, r2);
+        for (auto [r1, r2] : pairs) linalg::swap_rows(*A, r1, r2);
         sink = (*A)[0, 0];
     });
     double t_ranges = time_per_call([&] {
-        for (auto [r1, r2] : pairs) swap_rows2(*B, r1, r2);
+        for (auto [r1, r2] : pairs) linalg::swap_rows_fastforsmall(*B, r1, r2);
         sink = (*B)[0, 0];
     });
 

@@ -71,16 +71,9 @@ Solutions<T> inverse(std::type_identity_t<const linalg::Vector<T, 3>&> target,
     const T radial = tool.translation()[0];
     const T axial  = tool.translation()[2];
 
-    // columns 1..3 of a pose matrix: the frame's x, y, z axes in world coordinates
-    auto axis = [](const linalg::Matrix<T, 4, 4>& pose, std::size_t col) {
-        linalg::Vector<T, 3> v;
-        for (std::size_t k = 0; k < 3; ++k) v[k] = pose[k + 1, col];
-        return v;
-    };
     // 4R target (point on the roll axis) for a given approach a and tool x-axis s
     auto axis_point = [&](const linalg::Vector<T, 3>& a, const linalg::Vector<T, 3>& s) {
-        const linalg::Vector<T, 3> p = target - axial * a - radial * s;
-        return std::array<T, 3>{p[0], p[1], p[2]};
+    return target - axial * a - radial * s;                    // CHANGED: no conversion to std::array
     };
     // projection of k onto the plane perpendicular to a; nullopt if not admissible
     auto project = [&](const linalg::Vector<T, 3>& k, const linalg::Vector<T, 3>& a)
@@ -94,8 +87,9 @@ Solutions<T> inverse(std::type_identity_t<const linalg::Vector<T, 3>&> target,
     };
     // stores a 4R branch together with the roll that turns the roll frame's x-axis onto k
     auto store = [&](const arm4R_bnp::Branch<T>& br, bool flip, const linalg::Vector<T, 3>& k) {
-        const auto pose = forward(br.angles(), arm4, tool4);
-        const T roll = std::atan2(linalg::dot(k, axis(pose, 2)), linalg::dot(k, axis(pose, 1)));
+        const Rigid<T> pose = forward(br.angles(), arm4, tool4);
+        const T roll = std::atan2(  linalg::dot(k, linalg::get_col(pose.ori, 1)),
+                                    linalg::dot(k, linalg::get_col(pose.ori, 0)));
         std::bitset<Flags::count> flags(0);
         flags[Flags::reach_front_i] = br.flags()[arm4R_bnp::Flags::reach_front_i];
         flags[Flags::elbow_up_i]    = br.flags()[arm4R_bnp::Flags::elbow_up_i];
@@ -135,7 +129,7 @@ Solutions<T> inverse(std::type_identity_t<const linalg::Vector<T, 3>&> target,
         // Tilted approach: fixed-point iteration per 4R branch.
         // Start from the axis point of an arm without lateral offsets: its approach direction
         // tilts by theta towards the target, whichever branch reaches it.
-        std::array<T, 3> p0{target[0], target[1], target[2]};
+        linalg::Vector<T, 3> p0 = target;
         if (const T rho = std::hypot(target[0], target[1]); rho > T(0)) {
             linalg::Vector<T, 3> a;
             a[0] = std::sin(theta) * target[0] / rho;
@@ -144,16 +138,16 @@ Solutions<T> inverse(std::type_identity_t<const linalg::Vector<T, 3>&> target,
             if (const auto s = project(k, a)) p0 = axis_point(a, *s);
         }
         for (std::size_t slot = 0; slot < arm4R_bnp::Solutions<T>{}.size(); ++slot) {
-            std::array<T, 3> p = p0;
+            linalg::Vector<T, 3> p = p0;
             for (int it = 0; it < max_iter; ++it) {
                 const auto sols = kinematics::inverse<T>(p, theta, arm4, tool4);
                 if (!sols[slot]) break;                               // branch lost
                 const auto pose = forward(sols[slot]->angles(), arm4, tool4);
-                const auto a = axis(pose, 3);
+                const auto a = linalg::get_col(pose.ori,2);
                 const auto s = project(k, a);
                 if (!s) break;                                       // tool x-axis not admissible
                 const auto p_new = axis_point(a, *s);
-                const T step = std::hypot(p_new[0] - p[0], p_new[1] - p[1], p_new[2] - p[2]);
+                const T step = linalg::norm2(p_new - p);
                 p = p_new;
                 if (step <= pos_tol) {
                     const auto final_sols = kinematics::inverse<T>(p, theta, arm4, tool4);

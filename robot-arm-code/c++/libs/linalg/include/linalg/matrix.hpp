@@ -4,6 +4,7 @@
 #include <cassert>
 #include <cstddef>
 #include <functional>
+#include <utility>
 
 namespace linalg {
 
@@ -72,6 +73,15 @@ constexpr const T& Matrix<T, n_rows, n_cols>::operator[](std::size_t row, std::s
     return data_[row*n_cols+col];
 }
 
+template<typename T, std::size_t n_rows, std::size_t n_cols>
+constexpr linalg::Vector<T,n_rows> get_col(const linalg::Matrix<T,n_rows,n_cols>& M, std::size_t col){
+    assert(col < n_cols);
+    linalg::Vector<T,n_rows> res;
+    for(std::size_t i = 0; i < n_rows; i++)
+        res[i] = M[i,col];
+    return res;
+}
+
 template<typename T, std::size_t n_rows1, std::size_t n_cols1, std::size_t n_cols2>
 constexpr Matrix<T, n_rows1, n_cols2> operator*(const Matrix<T,n_rows1,n_cols1>& A, const Matrix<T,n_cols1,n_cols2>& B)
 {
@@ -138,6 +148,28 @@ constexpr T dot(const Vector<T, length>& u, const Vector<T, length>& v)
     return res;
 }
 
+template<typename T>
+constexpr linalg::Vector<T, 3> cross(const linalg::Vector<T, 3>& a, const linalg::Vector<T, 3>& b)
+{
+    const T a0 = a[0], a1 = a[1], a2 = a[2];
+    const T b0 = b[0], b1 = b[1], b2 = b[2];
+    linalg::Vector<T, 3> c;
+    c[0] = a1 * b2 - a2 * b1;
+    c[1] = a2 * b0 - a0 * b2;
+    c[2] = a0 * b1 - a1 * b0;
+    return c;
+}
+
+template<typename T, std::size_t n_rows, std::size_t n_cols>
+constexpr Matrix<T, n_cols, n_rows> transpose(const Matrix<T, n_rows, n_cols>& M)
+{
+    Matrix<T, n_cols, n_rows> Mt;
+    for (std::size_t i = 0; i < n_rows; ++i)
+        for (std::size_t j = 0; j < n_cols; ++j)
+            Mt[j, i] = M[i, j];
+    return Mt;
+}
+
 template<typename T, std::size_t n_rows, std::size_t n_cols>
 constexpr void swap_rows(Matrix<T,n_rows,n_cols>& M, std::size_t r1, std::size_t r2){
     assert(r1 < n_rows && r2 < n_rows);
@@ -145,13 +177,13 @@ constexpr void swap_rows(Matrix<T,n_rows,n_cols>& M, std::size_t r1, std::size_t
     for(std::size_t col = 0; col < n_cols; col++)
         std::swap(M[r1,col],M[r2,col]);
 }
-/*
-Slightly faster for small sizes, but relies on underlying layout can be used if performance critical!
+
+// Slightly faster for small sizes, but relies on underlying layout can be used if performance critical!
 template<typename T, std::size_t n_rows, std::size_t n_cols>
-constexpr void swap_rows(Matrix<T,n_rows,n_cols>& M, std::size_t r1, std::size_t r2){
+constexpr void swap_rows_fastforsmall(Matrix<T,n_rows,n_cols>& M, std::size_t r1, std::size_t r2){
     assert(r1 < n_rows && r2 < n_rows);
     std::swap_ranges(M.begin()+r1*n_cols, M.begin()+(r1+1)*n_cols, M.begin()+r2*n_cols);
-}*/
+}
 
 template<typename T, std::size_t n_rows, std::size_t n_cols, typename Proj = std::identity>
 constexpr std::size_t argmax_column(const Matrix<T,n_rows,n_cols>& M, std::size_t col, std::size_t first_row = 0, Proj proj = {}){
@@ -194,19 +226,27 @@ template<typename T, std::size_t n_rows, std::size_t n_cols>
 constexpr T norm_1(const Matrix<T,n_rows,n_cols>& M){
     std::array<T, n_cols> c_norms{};
     for (std::size_t i = 0; i < n_rows; i++){
-        for(std::size_t j = 0; j < n_cols; j++){
+        for(std::size_t j = 0; j < n_cols; j++)
             c_norms[j] += std::abs(M[i,j]);
-        }
     }
     T norm = 0;
     for (std::size_t j = 0; j < n_cols; j++){
-        if (c_norms[j] > norm){
-            norm = c_norms[j];
-        }
+        if (c_norms[j] > norm) norm = c_norms[j];
     }
     return norm;
 }
 
+template<typename T, std::size_t n_rows, std::size_t n_cols>
+constexpr T norm_inf(const Matrix<T,n_rows,n_cols>& M){
+    T norm = 0;
+    for (std::size_t i = 0; i < n_rows; i++){
+        T row_sum = 0;
+        for(std::size_t j = 0; j < n_cols; j++)
+            row_sum += std::abs(M[i,j]);
+        if (row_sum > norm) norm = row_sum;
+    }
+    return norm;
+}
 
 // Special Matrices --------------------------------------------------------------------
 
