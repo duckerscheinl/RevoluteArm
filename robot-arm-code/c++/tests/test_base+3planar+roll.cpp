@@ -13,7 +13,8 @@
 //      perpendicular to the tool z-axis.
 // In addition, one of the solutions must reproduce the original pose exactly: position,
 // tool x-axis and tool z-axis.
-// Joint positions for the elbow check are the points p_i of forward_numeric.
+// Joint positions for the elbow check are the points p_i of forward_numeric, which takes
+// linalg::Vector angles; the analytic side (inverse, angles(), forward) uses std::array.
 // Targets close to the base axis are skipped (see below).
 // All geometric checks are done in double, also for float solutions.
 
@@ -28,6 +29,8 @@
 #include "test_support/kinematics.hpp"
 #include "test_support/numeric.hpp"
 #include "test_support/random.hpp"
+#include "linalg/norms.hpp"
+#include "linalg/special_products.hpp"
 
 using namespace kinematics;
 using arm5R_bnpr::Arm;
@@ -64,12 +67,12 @@ int test_random(int n, double tol, double conv_tol)
         if (want_vertical) phi[3] = T(-double(phi[1]) - double(phi[2]));
 
         // the solver keeps only configurations with the elbow not below the shoulder
-        const auto f = forward_numeric(phi, arm, tool);
+        const auto f = forward_numeric(test::to_vector(phi), arm, tool);
         if (f.p[2][2] < f.p[1][2]) { c.skip(); continue; }
 
-        const Vec target = test::to_double(f.tool.pos);
-        const Vec x0 = test::to_double(linalg::get_col(f.tool.ori, 0));
-        const Vec z0 = test::to_double(linalg::get_col(f.tool.ori, 2));
+        const Vec target = test::to_double(f.tool_pose.pos);
+        const Vec x0 = test::to_double(linalg::get_col(f.tool_pose.ori, 0));
+        const Vec z0 = test::to_double(linalg::get_col(f.tool_pose.ori, 2));
         // Close to the base axis "tilted towards the target" becomes ambiguous (the roll-axis point
         // and the tool point can lie on different sides of the base axis), and the fixed-point
         // iteration converges slowly. Keep targets well away from it.
@@ -81,7 +84,7 @@ int test_random(int n, double tol, double conv_tol)
         if (want_vertical && std::abs(theta) < 1e-9) theta = 0.0;
         c.sample();
 
-        const auto sols = arm5R_bnpr::inverse(f.tool.pos, T(theta), linalg::get_col(f.tool.ori, 0),
+        const auto sols = arm5R_bnpr::inverse(f.tool_pose.pos, T(theta), linalg::get_col(f.tool_pose.ori, 0),
                                               arm, tool, T(1), T(conv_tol), 50);
 
         // Near full stretch or fold the problem is ill-conditioned; allow a larger error there.

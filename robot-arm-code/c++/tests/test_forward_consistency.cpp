@@ -35,6 +35,8 @@
 #include "test_support/check.hpp"
 #include "test_support/kinematics.hpp"
 #include "test_support/random.hpp"
+#include "test_support/numeric.hpp"
+#include "linalg/special_products.hpp"
 
 using kinematics::RevoluteArm;
 using kinematics::ToolLink;
@@ -101,13 +103,13 @@ int test_numeric(int n, double tol_tool, double tol_fd, const char* label)
                              + std::accumulate(transl_ra.begin(), transl_ra.end(), T(0),
                                                [](T a, T b) { return a + std::abs(b); });
 
-        const auto f = kinematics::forward_numeric(phi, arm, tool);
+        const auto f = kinematics::forward_numeric(test::to_vector(phi), arm, tool);
         const auto g = kinematics::forward(phi, arm, tool);
 
         // 1. The two loop directions give the same tool pose: positions relative to the arm size,
         //    orientations absolute (largest row sum of the difference)
-        const double e_tool = std::max(double(linalg::norm_inf(f.tool.pos - g.pos)) / double(scale),
-                                       double(linalg::norm_inf(f.tool.ori - g.ori)));
+        const double e_tool = std::max(double(linalg::norm_inf(f.tool_pose.pos - g.pos)) / double(scale),
+                                       double(linalg::norm_inf(f.tool_pose.ori - g.ori)));
         c.track("max tool pose difference", e_tool);
         c.check(e_tool <= tol_tool, [&] { return test::format("sample %d: tool poses differ by %.3g", s, e_tool); });
 
@@ -130,13 +132,13 @@ int test_numeric(int n, double tol_tool, double tol_fd, const char* label)
 
                 // position, relative to the arm size
                 const auto fd_pos = (T(1) / (2 * h)) * (Tp.pos - Tm.pos);
-                const double e_pos = double(linalg::norm_inf(fd_pos - linalg::cross(f.z[i], f.tool.pos - f.p[i])))
+                const double e_pos = double(linalg::norm_inf(fd_pos - linalg::cross(f.z[i], f.tool_pose.pos - f.p[i])))
                                      / double(scale);
                 // tool axes, unit vectors
                 double e_axes = 0.0;
                 for (std::size_t k = 0; k < 3; ++k) {
                     const auto fd = (T(1) / (2 * h)) * (linalg::get_col(Tp.ori, k) - linalg::get_col(Tm.ori, k));
-                    const auto expected = linalg::cross(f.z[i], linalg::get_col(f.tool.ori, k));
+                    const auto expected = linalg::cross(f.z[i], linalg::get_col(f.tool_pose.ori, k));
                     e_axes = std::max(e_axes, double(linalg::norm_inf(fd - expected)));
                 }
                 const double e_fd = std::max(e_pos, e_axes);

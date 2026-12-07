@@ -1,6 +1,7 @@
 #include <array>
 #include <iostream>
 #include "linalg/matrix.hpp"
+#include "linalg/norms.hpp"
 #include "geometry/rigid.hpp"
 #include "kinematics/arm_geometry.hpp"
 #include "kinematics/arm_geometry_io.hpp"

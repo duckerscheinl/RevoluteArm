@@ -15,6 +15,8 @@
 // Conventions assumed:
 //  - forward() returns the tool pose as Rigid<T>: pos = tool position,
 //    column 2 of ori = tool z (approach direction)
+//  - the analytic side (inverse, Branch::angles(), forward) uses std::array<T, 4> angles,
+//    forward_numeric takes linalg::Vector<T, 4>; test::to_vector converts between them
 //  - theta: approach angle, 0 = tool pointing straight down; within the arm's plane the tool
 //    points along (sin theta, -cos theta), with the plane's horizontal axis oriented towards
 //    the target
@@ -42,6 +44,7 @@
 #include "test_support/kinematics.hpp"
 #include "test_support/numeric.hpp"
 #include "test_support/random.hpp"
+#include "linalg/norms.hpp"
 
 using namespace kinematics;
 using arm4R_bnp::Arm;
@@ -94,17 +97,17 @@ Errors evaluate(const Geometry<T>& g, const Arm<T>& arm, const Tool<T>& tool, co
     Errors e;
     const auto& phi = sol.angles();
     const double scale = scale_of(g);
-    const auto f = forward_numeric(phi, arm, tool);
+    const auto f = forward_numeric(test::to_vector(phi), arm, tool);
     const auto target = test::to_double(pos);
 
     // 1. position
-    e.pos = double(linalg::norm2(test::to_double(f.tool.pos) - target)) / scale;
+    e.pos = double(linalg::norm2(test::to_double(f.tool_pose.pos) - target)) / scale;
 
     // 2. approach direction = tool z-axis
     const auto plane = test::arm_plane(double(phi[0]), target);
     const double s = std::sin(double(theta)), c = std::cos(double(theta));
     linalg::Vector<double, 3> dir{{s * plane.ex, s * plane.ey, -c}};
-    e.dir = double(linalg::norm2(test::to_double(linalg::get_col(f.tool.ori, 2)) - dir));
+    e.dir = double(linalg::norm2(test::to_double(linalg::get_col(f.tool_pose.ori, 2)) - dir));
 
     // 3. elbow not below the shoulder (shoulder = p_1, elbow = p_2, wrist = p_3)
     const auto shoulder = test::to_double(f.p[1]), elbow = test::to_double(f.p[2]), wrist = test::to_double(f.p[3]);
@@ -213,12 +216,12 @@ int test_random(int n, T tol, double side_tol)
         const std::array<T, 4> phi_true{rng.angle<T>(), rng.angle<T>(), T(p2), rng.angle<T>()};
 
         // keep configurations the solver accepts: elbow not below the shoulder
-        const auto f = forward_numeric(phi_true, arm, tool);
+        const auto f = forward_numeric(test::to_vector(phi_true), arm, tool);
         if (f.p[2][2] < f.p[1][2]) { c.skip(); continue; }
 
-        const linalg::Vector<T, 3> pos = f.tool.pos;
+        const linalg::Vector<T, 3> pos = f.tool_pose.pos;
         if (std::hypot(double(pos[0]), double(pos[1])) <= double(total_offset(g)) * (1 + 1e-6)) { c.skip(); continue; }
-        const T theta = T(test::approach_angle(f.tool, double(phi_true[0])));
+        const T theta = T(test::approach_angle(f.tool_pose, double(phi_true[0])));
         c.sample();
 
         const auto sol = inverse<T>(pos, theta, arm, tool);

@@ -102,18 +102,6 @@ void test_transpose(test::Checker& c)
     c.check(equal(transpose(transpose(a)), a), "transpose twice gives the original");
 }
 
-void test_swap_rows(test::Checker& c)
-{
-    const Matrix<int, 2, 3> orig{{{{1, 2, 3}, {4, 5, 6}}}};
-    Matrix<int, 2, 3> a = orig;
-    swap_rows(a, 0, 0);
-    c.check(equal(a, orig), "swapping a row with itself changes nothing");
-    swap_rows(a, 0, 1);
-    c.check(equal(a, Matrix<int, 2, 3>{{{{4, 5, 6}, {1, 2, 3}}}}), "swap rows 0 and 1");
-    swap_rows(a, 0, 1);
-    c.check(equal(a, orig), "swapping twice restores the original");
-}
-
 void test_argmax_column(test::Checker& c)
 {
     auto abs_proj = [](int a) { return std::abs(a); };
@@ -154,7 +142,6 @@ int main()
     test_products(c);
     test_vector_indexing(c);
     test_transpose(c);
-    test_swap_rows(c);
     test_argmax_column(c);
     test_printing(c);
     return c.summary();

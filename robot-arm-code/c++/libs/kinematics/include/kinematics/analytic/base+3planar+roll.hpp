@@ -12,6 +12,8 @@
 #include <optional>
 #include <type_traits>
 #include "linalg/matrix.hpp"
+#include "linalg/norms.hpp"
+#include "linalg/special_products.hpp"
 #include "kinematics/arm_geometry.hpp"
 #include "kinematics/general.hpp"
 #include "kinematics/analytic/analytic_solutions.hpp"

@@ -19,6 +19,7 @@
 #include <memory>
 #include <random>
 #include "linalg/matrix.hpp"
+#include "linalg/norms.hpp"
 
 using linalg::Matrix;
 using linalg::norm_1;

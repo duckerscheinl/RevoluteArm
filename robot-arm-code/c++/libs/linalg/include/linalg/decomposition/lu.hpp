@@ -32,16 +32,17 @@ template<typename T, std::size_t N>
     return lu_inplace(res, swap_seq);
 }
 
+// The vector b_x has to input the rightside and holds the result afterwards.
 template<typename T, std::size_t N>
-[[nodiscard]] bool lu_solve_inplace(Matrix<T,N,N>& A, Vector<T,N>& b){
+[[nodiscard]] bool lu_solve_inplace(Matrix<T,N,N>& A, Vector<T,N>& b_x){
     std::array<std::size_t,N> swap_seq;
     bool success = lu_inplace(A, swap_seq);
     if (success) {
         for (std::size_t i = 0; i < N; i++)
-            std::swap(b[i],b[swap_seq[i]]);
+            std::swap(b_x[i],b_x[swap_seq[i]]);
         TriangularView<T,N,false,false> L{A};
         TriangularView<T,N,true,false> U{A};
-        b = backward_substitution(U, forward_substitution(L,b));
+        backward_substitution_inplace(U, forward_substitution_inplace(L,b_x));
         return true;
     }
     return false;

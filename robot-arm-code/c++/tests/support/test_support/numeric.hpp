@@ -6,8 +6,10 @@
 #include <cstddef>
 #include <limits>
 #include <numbers>
+#include <array>
 #include <vector>
 #include "linalg/matrix.hpp"
+#include "linalg/norms.hpp"
 
 namespace test {
 
@@ -80,6 +82,15 @@ double det_reference(const linalg::Matrix<T, N, N>& A)
     std::vector<double> M(N * N);
     for (std::size_t i = 0; i < N * N; ++i) M[i] = static_cast<double>(A[i]);
     return detail::laplace(M, N);
+}
+
+// std::array angles (analytic side) -> linalg::Vector (numeric side, e.g. forward_numeric)
+template<typename T, std::size_t N>
+constexpr linalg::Vector<T, N> to_vector(const std::array<T, N>& a)
+{
+    linalg::Vector<T, N> v;                       // uninitialized: every element is written below
+    for (std::size_t i = 0; i < N; ++i) v[i] = a[i];
+    return v;
 }
 
 }  // namespace test

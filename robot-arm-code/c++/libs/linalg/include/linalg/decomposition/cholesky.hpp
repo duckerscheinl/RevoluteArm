@@ -29,13 +29,14 @@ template<typename T, std::size_t N>
     return true;
 }
 
+// The vector b_x is used to provide the vector on the right-hand side and to store the result.
 template<typename T, std::size_t N>
-[[nodiscard]] bool cb_solve_inplace(Matrix<T,N,N>& A, Vector<T,N>& b){
+[[nodiscard]] bool cb_solve_inplace(Matrix<T,N,N>& A, Vector<T,N>& b_x){
     bool success = cb_inplace(A);
     if (success){
         TriangularView<T,N,true,false> L{A};
         TriangularView<T,N,true,true> LT{A};
-        b = backward_substitution(LT, forward_substitution(L,b));
+        backward_substitution_inplace(LT, forward_substitution_inplace(L,b_x));
         return true;
     }
     return false;

@@ -23,6 +23,7 @@
 #include <limits>
 #include <string>
 #include "linalg/matrix.hpp"
+#include "linalg/norms.hpp"
 #include "linalg/decomposition/cholesky.hpp"    // adjust to where cb_inplace lives
 #include "test_support/check.hpp"
 #include "test_support/numeric.hpp"

@@ -12,7 +12,7 @@ template<typename T, std::size_t n_rows, std::size_t n_cols>
 class  Matrix
 {
 private:
-    std::array<T, n_rows*n_cols> data_{}; 
+    std::array<T, n_rows*n_cols> data_; 
 
 public:
     using value_type  = T;
@@ -85,7 +85,7 @@ constexpr linalg::Vector<T,n_rows> get_col(const linalg::Matrix<T,n_rows,n_cols>
 template<typename T, std::size_t n_rows1, std::size_t n_cols1, std::size_t n_cols2>
 constexpr Matrix<T,n_rows1,n_cols2> operator*(const Matrix<T,n_rows1,n_cols1>& A, const Matrix<T,n_cols1,n_cols2>& B)
 {
-    Matrix<T,n_rows1,n_cols2> prod;
+    Matrix<T,n_rows1,n_cols2> prod{};
     for (std::size_t i=0; i<n_rows1; i++){
         for (std::size_t j=0; j<n_cols1; j++){
             for (std::size_t k=0; k<n_cols2; k++)
@@ -98,72 +98,59 @@ constexpr Matrix<T,n_rows1,n_cols2> operator*(const Matrix<T,n_rows1,n_cols1>& A
 template<typename T, std::size_t n_rows, std::size_t n_cols>
 constexpr Matrix<T, n_rows, n_cols>& operator-=(Matrix<T,n_rows,n_cols>& A, const Matrix<T,n_rows,n_cols>& B)
 {
-    for (std::size_t i=0; i<n_rows; i++){
-        for (std::size_t j=0; j<n_cols; j++)
-            A[i,j]-=B[i,j];
-    }
+    for (std::size_t k=0; k<n_rows*n_cols; k++)
+        A[k] -= B[k];
     return A;
 }
 
 template<typename T, std::size_t n_rows, std::size_t n_cols>
-constexpr Matrix<T, n_rows, n_cols> operator-(Matrix<T,n_rows,n_cols> A, const Matrix<T,n_rows,n_cols>& B)
+constexpr Matrix<T, n_rows, n_cols> operator-(const Matrix<T,n_rows,n_cols>& A, const Matrix<T,n_rows,n_cols>& B)
 {
-    A -= B;
-    return A;
+    Matrix<T,n_rows,n_cols> res;
+    for (std::size_t k=0; k<n_rows*n_cols; k++)
+        res[k] = A[k]-B[k];
+    return res;
 }
 
 template<typename T, std::size_t n_rows, std::size_t n_cols>
 constexpr Matrix<T, n_rows, n_cols>& operator+=(Matrix<T,n_rows,n_cols>& A, const Matrix<T,n_rows,n_cols>& B)
 {
-    for (std::size_t i=0; i<n_rows; i++){
-        for (std::size_t j=0; j<n_cols; j++)
-            A[i,j] += B[i,j];
-    }
+    for (std::size_t k=0; k<n_rows*n_cols; k++)
+        A[k] += B[k];
     return A;
 }
 
 template<typename T, std::size_t n_rows, std::size_t n_cols>
 constexpr Matrix<T, n_rows, n_cols> operator+(Matrix<T,n_rows,n_cols> A, const Matrix<T,n_rows,n_cols>& B)
 {
-    A += B;
-    return A;
+    Matrix<T,n_rows,n_cols> res;
+    for (std::size_t k=0; k<n_rows*n_cols; k++)
+        res[k] = A[k]+B[k];
+    return res;
 }
 
 template<typename T, std::size_t n_rows, std::size_t n_cols>
-constexpr Matrix<T, n_rows, n_cols> operator*(std::type_identity_t<T> a, const Matrix<T, n_rows, n_cols>& M)
+constexpr Matrix<T, n_rows, n_cols>& operator*=(Matrix<T, n_rows, n_cols>& M, std::type_identity_t<T> a)
 {
-    Matrix<T, n_rows, n_cols> res;
-    for (std::size_t i = 0; i < n_rows * n_cols; i++)
-        res[i] = a * M[i];
-    return res;
+    for (std::size_t k = 0; k < n_rows * n_cols; k++)
+        M[k] *= a;
+    return M;
 }
 
 template<typename T, std::size_t n_rows, std::size_t n_cols>
 constexpr Matrix<T, n_rows, n_cols> operator*(const Matrix<T, n_rows, n_cols>& M, std::type_identity_t<T> a)
 {
-    return a * M;
-}
-
-// Dot product
-template<typename T, std::size_t length>
-constexpr T dot(const Vector<T, length>& u, const Vector<T, length>& v)
-{
-    T res = 0;
-    for (std::size_t i = 0; i < length; i++)
-        res += u[i] * v[i];
+    Matrix<T,n_rows,n_cols> res;
+    for (std::size_t k = 0; k < n_rows * n_cols; k++)
+        res[k] = M[k] * a;
     return res;
 }
 
-template<typename T>
-constexpr linalg::Vector<T, 3> cross(const linalg::Vector<T, 3>& a, const linalg::Vector<T, 3>& b)
+template<typename T, std::size_t n_rows, std::size_t n_cols>
+constexpr Matrix<T, n_rows, n_cols> operator*(std::type_identity_t<T> a, const Matrix<T, n_rows, n_cols>& M)
 {
-    const T a0 = a[0], a1 = a[1], a2 = a[2];
-    const T b0 = b[0], b1 = b[1], b2 = b[2];
-    linalg::Vector<T, 3> c;
-    c[0] = a1 * b2 - a2 * b1;
-    c[1] = a2 * b0 - a0 * b2;
-    c[2] = a0 * b1 - a1 * b0;
-    return c;
+    Matrix<T,n_rows,n_cols> res = M*a;
+    return res;
 }
 
 template<typename T, std::size_t n_rows, std::size_t n_cols>
@@ -191,25 +178,6 @@ constexpr void swap_rows_fastforsmall(Matrix<T,n_rows,n_cols>& M, std::size_t r1
     std::swap_ranges(M.begin()+r1*n_cols, M.begin()+(r1+1)*n_cols, M.begin()+r2*n_cols);
 }
 
-// M = diag(w) M.
-template<typename T, std::size_t n_rows, std::size_t n_cols>
-constexpr void scale_rows(Matrix<T, n_rows, n_cols>& M, const Vector<T, n_rows>& w){
-    for(std::size_t i = 0; i < n_rows; i++){
-        T weight = w[i];
-        for(std::size_t j = 0; j < n_cols; j++)
-            M[i,j] *= weight;
-    }
-}
-
-// M = M diag(w).
-template<typename T, std::size_t n_rows, std::size_t n_cols>
-constexpr void scale_cols(Matrix<T, n_rows, n_cols>& M, const Vector<T, n_cols>& w){
-    for(std::size_t i = 0; i < n_rows; i++){
-        for(std::size_t j = 0; j < n_cols; j++)
-            M[i,j] *= w[j];
-    }
-}
-
 template<typename T, std::size_t n_rows, std::size_t n_cols, typename Proj = std::identity>
 constexpr std::size_t argmax_column(const Matrix<T,n_rows,n_cols>& M, std::size_t col, std::size_t first_row = 0, Proj proj = {}){
     assert (col < n_cols);
@@ -224,73 +192,16 @@ constexpr std::size_t argmax_column(const Matrix<T,n_rows,n_cols>& M, std::size_
     }
     return ind;
 }
-
-// G = A A^T, the Gram matrix of the rows of A.
-template<typename T, std::size_t n_rows, std::size_t n_cols>
-constexpr Matrix<T, n_rows, n_rows> gram_rows(const Matrix<T, n_rows, n_cols>& A)
-{
-    Matrix<T, n_rows, n_rows> G;
-    for (std::size_t i = 0; i < n_rows; ++i)
-        for (std::size_t j = 0; j <= i; ++j) {
-            T s = T(0);
-            for (std::size_t k = 0; k < n_cols; ++k)
-                s += A[i, k] * A[j, k];
-            G[i, j] = s;
-            G[j, i] = s;                     
-        }
-    return G;
-}
-
-// Norms: ----------------------------------------------------------------------------
-
-template<typename T, std::size_t length>
-constexpr T norm2(const Vector<T, length>& vec){
-    T norm = 0;
-    for (const auto& el : vec){
-        norm += el*el;
-    }
-    return std::sqrt(norm);
-}
-
-//Technically not a matrix norm
-template<typename T, std::size_t n_rows, std::size_t n_cols>
-constexpr T norm_el(const Matrix<T,n_rows,n_cols>& M){
-    T norm = 0;
-    for (std::size_t i = 0; i < n_rows*n_cols; i++){
-        norm += std::abs(M[i]);
-    }
-    return norm;
-}
-
-//Optimized for cache and vectorization.
-template<typename T, std::size_t n_rows, std::size_t n_cols>
-constexpr T norm_1(const Matrix<T,n_rows,n_cols>& M){
-    std::array<T, n_cols> c_norms{};
-    for (std::size_t i = 0; i < n_rows; i++){
-        for(std::size_t j = 0; j < n_cols; j++)
-            c_norms[j] += std::abs(M[i,j]);
-    }
-    T norm = 0;
-    for (std::size_t j = 0; j < n_cols; j++){
-        if (c_norms[j] > norm) norm = c_norms[j];
-    }
-    return norm;
-}
-
-template<typename T, std::size_t n_rows, std::size_t n_cols>
-constexpr T norm_inf(const Matrix<T,n_rows,n_cols>& M){
-    T norm = 0;
-    for (std::size_t i = 0; i < n_rows; i++){
-        T row_sum = 0;
-        for(std::size_t j = 0; j < n_cols; j++)
-            row_sum += std::abs(M[i,j]);
-        if (row_sum > norm) norm = row_sum;
-    }
-    return norm;
-}
-
 // Special Matrices --------------------------------------------------------------------
 
+template<typename T, std::size_t N>
+constexpr Vector<T,N> ones(){
+    Vector<T,N> v;
+    for (std::size_t i = 0; i < N; i++) v[i] = T(1);
+}
+
+// Rarely the right choice: Use (Vector<T,N> v = ones(); DiagonalView{v};) in most cases.
+// Clearest use-case: Default value for a matrix.
 template<typename T, std::size_t size>
 constexpr Matrix<T, size, size> identity(){
     Matrix<T,size,size> id{};

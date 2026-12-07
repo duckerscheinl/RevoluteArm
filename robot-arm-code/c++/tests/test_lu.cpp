@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <string>
 #include "linalg/matrix.hpp"
+#include "linalg/norms.hpp"
 #include "linalg/decomposition/lu.hpp"     // adjust to where lu_inplace / lu_solve_inplace live
 #include "test_support/check.hpp"
 #include "test_support/numeric.hpp"
