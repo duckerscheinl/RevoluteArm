@@ -1,5 +1,6 @@
 # Element-wise operators: parameter passing, copies and loops
 
+Disclaimer: Document was created by Claude based on manual analysis.
 Status: accepted — 2026-12-07
 Applies to: `libs/linalg/include/linalg/matrix.hpp`, `libs/linalg/include/linalg/diagonal.hpp`
 Evidence: `bench/asm/` (sources and listings), Compiler Explorer links below
@@ -131,4 +132,3 @@ on cycle counts. Hardware profiling is reserved for the whole solver (where does
   (`-Wmaybe-uninitialized`, effective at `-O2`), `-fsanitize=memory` (Clang) and `constexpr` tests.
 - Chains (`A + B + E`) still need one pass per operator. Expression templates would fuse them;
   not worth it at the current sizes.
-- The same rules apply to `-`, scalar `*` and the `DiagonalView` operators: <TODO: status of each>.
