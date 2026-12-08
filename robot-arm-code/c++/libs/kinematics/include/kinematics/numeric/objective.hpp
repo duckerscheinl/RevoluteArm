@@ -27,22 +27,33 @@ linalg::Vector<T,12> weight_vector(PoseWeights<T> weights){
     }
     for (std::size_t i = 0; i < 3; i++)
         res[position_offset+i] = weights.pos;
+    return res;
 }
 
 template<std::floating_point T>
-linalg::Vector<T,12> pose_error(const Rigid<T>& target, const Rigid<T>& current){
-    linalg::Vector<T,12> res;
-    linalg::Matrix<T,3,3> ori_d = target.ori - current.ori;
+void pose_error_inplace(linalg::Vector<T,12>& dx, const Rigid<T>& target, const Rigid<T>& current, const linalg::Vector<T,12>& w){
+    const linalg::Matrix<T,3,3>& x_t = target.ori;
+    const linalg::Matrix<T,3,3>& x_c = current.ori;
     for(std::size_t k = 0; k < 3; k++){
-        std::size_t offset = axis_offset(k);
-        for(std::size_t i = 0; i < 3; i++)
-            res[offset+i] = ori_d[i,k];
+        const std::size_t offset = axis_offset(k);
+        for(std::size_t i = 0; i < 3; i++){
+            const std::size_t j = offset+i;
+            dx[j] = w[j]*(x_t[i,k]-x_c[i,k]);
+        }
     }
     const linalg::Vector<T,3>& r_c = current.pos;
     const linalg::Vector<T,3>& r_t = target.pos;
-    for(std::size_t i = 0; i < 3; i++)
-        res[position_offset+i] = r_t[i]-r_c[i];
-    return res;
+    for(std::size_t i = 0; i < 3; i++){
+        const std::size_t j = position_offset+i;
+        dx[j] = w[j]*(r_t[i]-r_c[i]);
+    }
+}
+
+template<std::floating_point T>
+linalg::Vector<T,12> pose_error(const Rigid<T>& target, const Rigid<T>& current, const linalg::Vector<T,12>& w){
+    linalg::Vector<T,12> dx;
+    pose_error_inplace(dx, target, current, w);
+    return dx;
 }
 
 }

@@ -30,11 +30,13 @@ struct NumericForwardResult {
 };
 
 template<std::floating_point T, Twist tool_twist, Twist... twists>
-NumericForwardResult<T, sizeof...(twists)> forward_numeric(std::type_identity_t<const linalg::Vector<T, sizeof...(twists)>&> phi, const RevoluteArm<T, twists...>& arm, const ToolLink<T,tool_twist>& tool)
+void forward_numeric_inplace(   NumericForwardResult<T, sizeof...(twists)>& res,
+                                std::type_identity_t<const linalg::Vector<T, sizeof...(twists)>&> phi,
+                                const RevoluteArm<T, twists...>& arm,
+                                const ToolLink<T,tool_twist>& tool)
 {
     constexpr std::size_t n = sizeof...(twists);
     const std::array<Link<T>,n>& links = arm.links();
-    NumericForwardResult<T, n> res;
     Rigid<T> frame = arm.world_trafo();
     for(std::size_t i = 0; i < n; i++){
         frame = frame*links[i].transform(phi[i]);
@@ -43,6 +45,16 @@ NumericForwardResult<T, sizeof...(twists)> forward_numeric(std::type_identity_t<
     }
     frame = frame*tool.bridge_trafo();
     res.tool_pose = frame;
+}
+
+template<std::floating_point T, Twist tool_twist, Twist... twists>
+NumericForwardResult<T, sizeof...(twists)> forward_numeric( std::type_identity_t<const linalg::Vector<T, sizeof...(twists)>&> phi,
+                                                            const RevoluteArm<T, twists...>& arm,
+                                                            const ToolLink<T,tool_twist>& tool)
+{
+    constexpr std::size_t n = sizeof...(twists);
+    NumericForwardResult<T, n> res;
+    forward_numeric_inplace(res, phi, arm, tool);
     return res;
 }
 

@@ -103,6 +103,8 @@ constexpr Matrix<T, n_rows, n_cols>& operator-=(Matrix<T,n_rows,n_cols>& A, cons
     return A;
 }
 
+// Code duplication (not using -=) is a deliberate design choice here:
+// Explanations one can find in the documentation (robot-arm-doc/design/add-like_bench.md).
 template<typename T, std::size_t n_rows, std::size_t n_cols>
 constexpr Matrix<T, n_rows, n_cols> operator-(const Matrix<T,n_rows,n_cols>& A, const Matrix<T,n_rows,n_cols>& B)
 {
@@ -120,6 +122,8 @@ constexpr Matrix<T, n_rows, n_cols>& operator+=(Matrix<T,n_rows,n_cols>& A, cons
     return A;
 }
 
+// Code duplication (not using +=) is a deliberate design choice here:
+// Explanations one can find in the documentation (robot-arm-doc/design/add-like_bench.md).
 template<typename T, std::size_t n_rows, std::size_t n_cols>
 constexpr Matrix<T, n_rows, n_cols> operator+(Matrix<T,n_rows,n_cols> A, const Matrix<T,n_rows,n_cols>& B)
 {
@@ -137,6 +141,8 @@ constexpr Matrix<T, n_rows, n_cols>& operator*=(Matrix<T, n_rows, n_cols>& M, st
     return M;
 }
 
+// Code duplication (not using *=) is a deliberate design choice here:
+// Explanations one can find in the documentation (robot-arm-doc/design/add-like_bench.md).
 template<typename T, std::size_t n_rows, std::size_t n_cols>
 constexpr Matrix<T, n_rows, n_cols> operator*(const Matrix<T, n_rows, n_cols>& M, std::type_identity_t<T> a)
 {
@@ -149,8 +155,7 @@ constexpr Matrix<T, n_rows, n_cols> operator*(const Matrix<T, n_rows, n_cols>& M
 template<typename T, std::size_t n_rows, std::size_t n_cols>
 constexpr Matrix<T, n_rows, n_cols> operator*(std::type_identity_t<T> a, const Matrix<T, n_rows, n_cols>& M)
 {
-    Matrix<T,n_rows,n_cols> res = M*a;
-    return res;
+    return M*a;
 }
 
 template<typename T, std::size_t n_rows, std::size_t n_cols>
@@ -198,6 +203,7 @@ template<typename T, std::size_t N>
 constexpr Vector<T,N> ones(){
     Vector<T,N> v;
     for (std::size_t i = 0; i < N; i++) v[i] = T(1);
+    return v;
 }
 
 // Rarely the right choice: Use (Vector<T,N> v = ones(); DiagonalView{v};) in most cases.

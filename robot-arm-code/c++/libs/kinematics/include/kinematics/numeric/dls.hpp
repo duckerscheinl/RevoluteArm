@@ -1,6 +1,8 @@
 #pragma once
+#include <cstddef>
 #include "kinematics/numeric/jacobian.hpp"
 #include "linalg/matrix.hpp"
+#include "linalg/norms.hpp"
 #include "linalg/diagonal.hpp"
 #include "linalg/decomposition/cholesky.hpp"
 #include "kinematics/general.hpp"
@@ -9,11 +11,11 @@
 
 namespace kinematics {
 
-//   Converged:     ||W e|| <= tol            target reached
-//   Stalled:       ||dphi|| <= step_tol      best compromise found, target not reached exactly
-//   MaxIterations: neither within max_iter
-//   Failed:        dls_step returned false (NaN, or lambda = 0 at a singularity)
-enum class IKStatus { Converged, Stalled, MaxIterations, Failed };
+//   Converged:         ||W e|| <= tol            target reached
+//   StalledOrNan:        ||dphi|| <= step_tol      best compromise found, target not reached exactly. Or NaN.
+//   MaxIterations:     neither within max_iter
+//   Failed:            dls_step returned false (NaN, or lambda = 0 at a singularity)
+enum class IKStatus { Converged, StalledOrNaN, MaxIterations, Failed };
 
 template<std::floating_point T>
 struct DLSOptions {
@@ -48,26 +50,31 @@ template<std::floating_point T, Twist tool_twist, Twist... twists>
                                     DLSOptions<T> options)
 {
     constexpr const std::size_t n_joints = sizeof...(twists);
+    const T& lambda = options.lambda;
+    const T& tol = options.tol;
+    const T& step_tol = options.step_tol;
+    const std::size_t& max_iter = options.max_iter;
+
     linalg::Vector<T,12> w = weight_vector(weights);
     linalg::DiagonalView<T,12> W{w};
     linalg::Vector<T,n_joints> l_sq = linalg::ones<T,n_joints>();
-    l_sq *= options.lambda*options.lambda;
+    l_sq *= lambda*lambda;
     linalg::DiagonalView<T,n_joints> L_sq{l_sq};
 
     NumericForwardResult<T,n_joints> fw_res = forward_numeric(phi, arm, tool);
     Rigid<T>& current = fw_res.tool_pose;
-    linalg::Vector<T,12> dx = W*pose_error(target,current);
+    linalg::Vector<T,12> dx = pose_error(target,current,w);
     linalg::Vector<T,n_joints> dphi;
     std::size_t iter = 0;
-    while(!(linalg::norm2_sq(dx) <= options.tol*options.tol) && iter++ < options.max_iter){
+    while(!(linalg::norm2_sq(dx) <= tol*tol) && iter++ < max_iter){
         bool success = dls_step(dphi, dx, fw_res, W, L_sq);
         if(!success) return IKStatus::Failed;
-        if (!(linalg::norm2_sq(dphi) >= options.step_tol*options.step_tol)) return IKStatus::Stalled;
+        if (!(linalg::norm2_sq(dphi) >= step_tol*step_tol)) return IKStatus::StalledOrNaN;
         phi += dphi;
-        fw_res = kinematics::forward_numeric(phi, arm ,tool);
-        dx = W*pose_error(target,current);
+        forward_numeric_inplace(fw_res, phi, arm ,tool);
+        pose_error_inplace(dx,target,current,w);
     }
-    if (iter == options.max_iter+1) return IKStatus::MaxIterations;
+    if (iter == max_iter+1) return IKStatus::MaxIterations;
     return IKStatus::Converged;
 }
 

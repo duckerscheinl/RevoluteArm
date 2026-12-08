@@ -20,6 +20,8 @@ namespace linalg {
         return M;
     }
 
+    // Code duplication (not using +=) is a deliberate design choice here:
+    // Explanations one can find in the documentation (robot-arm-doc/design/add-like_bench.md).
     template<typename T, std::size_t N>
     constexpr Matrix<T,N,N> operator+(const Matrix<T,N,N>& M, const DiagonalView<T,N>& D){
         Matrix<T,N,N> res;
@@ -30,8 +32,7 @@ namespace linalg {
 
     template<typename T, std::size_t N>
     constexpr Matrix<T,N,N> operator+(const DiagonalView<T,N>& D, const Matrix<T,N,N>& M){
-        Matrix<T,N,N> res = M + D;
-        return res;
+        return M + D;
     }
 
     template<typename T, std::size_t n_rows, std::size_t n_cols>
@@ -58,7 +59,7 @@ namespace linalg {
     template<typename T, std::size_t n_rows, std::size_t n_cols>
     constexpr Matrix<T,n_rows,n_cols>& scale_rows(Matrix<T,n_rows,n_cols>& M, const DiagonalView<T,n_rows>& D){
         for(std::size_t i = 0; i < n_rows; i++){
-            T weight = D[i];
+            const T weight = D[i];
             for(std::size_t j = 0; j < n_cols; j++)
                 M[i,j] *= weight;
         }
